@@ -10,9 +10,11 @@ Open the site, then choose:
 
 - **Learn** — short lessons for the pawn, rook, bishop, knight, queen, king, check, and checkmate. Move the piece onto the stars.
 - **Puzzles** — take a free piece, get out of check, or checkmate in one. Any move that meets the goal is accepted.
-- **Play** — games against a gentle computer, plus two-player pass-and-play on one device.
+- **1v1 vs Beginner** — a full game from the starting position against Pip, a friendly beginner. The game continues until checkmate or a draw. An unfinished game can be resumed.
+- **Play** — also includes clever and brave computer levels, plus two-player pass-and-play on one device.
+- **Quests and badges** — kid-friendly goals with visible progress, and a badge collection that shows how to earn each badge.
 
-Tap a piece to see its legal moves. **Hint** and **Undo** are on every board. Sounds can be muted. Stars and stickers are saved only on the device.
+Tap a piece to see its legal moves. **Hint** and **Undo** are on every board. Sounds can be muted. Stars, quests, and badges are saved only on the device.
 
 ## Put the site on GitHub Pages
 
