@@ -1,6 +1,7 @@
 import {
   startState,
   parseFen,
+  toFen,
   legalMoves,
   legalMovesFrom,
   makeMove,
@@ -10,9 +11,19 @@ import {
   findKing,
   goalAchieved,
   algebraic,
+  capturedSquare,
 } from "./chess.js";
 import { chooseMove, hintMove } from "./ai.js";
-import { LESSONS, PUZZLES, STICKERS } from "./content.js";
+import { LESSONS, PUZZLES } from "./content.js";
+import {
+  QUESTS,
+  BADGES,
+  questProgress,
+  badgeEarned,
+  newlyEarnedBadges,
+  markBadgesEarned,
+  syncLegacyBadges,
+} from "./quests.js";
 import { pieceSvg, PIECE_NAMES } from "./pieces.js";
 import { loadProgress, saveProgress } from "./storage.js";
 import { sounds, setSoundEnabled } from "./sound.js";
@@ -22,6 +33,8 @@ const RETRY = ["Try a star square.", "Almost! Try again.", "You can do it.", "Lo
 
 const app = document.getElementById("app");
 const progress = loadProgress();
+syncLegacyBadges(progress, PUZZLES.length);
+saveProgress(progress);
 setSoundEnabled(progress.sound !== false);
 
 const ui = {
@@ -45,7 +58,10 @@ const ui = {
   pendingPromo: null,
   hint: null,
   overlay: null,
+  celebration: null,
   lessonFen: null,
+  cpuTimer: null,
+  opponentName: "Pip",
 };
 
 function cheer() {
@@ -55,21 +71,47 @@ function retry() {
   return RETRY[Math.floor(Math.random() * RETRY.length)];
 }
 
-function stickerUnlocked(sticker) {
-  const [kind, value] = sticker.need.split(":");
-  if (kind === "lesson") return Boolean(progress.lessons[value]);
-  if (kind === "puzzles") {
-    const solved = Object.keys(progress.puzzles).length;
-    if (value === "all") return solved >= PUZZLES.length;
-    return solved >= Number(value);
-  }
-  if (kind === "wins") return progress.wins >= Number(value);
-  if (kind === "hotseat") return progress.hotseat >= Number(value);
-  return false;
-}
-
 function persist() {
   saveProgress(progress);
+}
+
+function celebrateNewBadges() {
+  const fresh = newlyEarnedBadges(progress, PUZZLES.length);
+  if (!fresh.length) return;
+  markBadgesEarned(progress, fresh);
+  persist();
+  ui.celebration = fresh;
+  sounds.win();
+}
+
+function saveUnfinishedGame() {
+  if (ui.screen !== "game" || ui.overlay) return;
+  if (gameStatus(ui.game).over) return;
+  progress.savedGame = {
+    mode: ui.mode,
+    level: ui.level,
+    playerColor: ui.playerColor,
+    fen: toFen(ui.game),
+    lastMove: ui.lastMove,
+    history: ui.history.map((entry) => ({
+      fen: toFen(entry.state),
+      lastMove: entry.lastMove,
+    })),
+  };
+  persist();
+}
+
+function clearSavedGame() {
+  progress.savedGame = null;
+  persist();
+}
+
+function stopComputer() {
+  if (ui.cpuTimer) {
+    clearTimeout(ui.cpuTimer);
+    ui.cpuTimer = null;
+  }
+  ui.locked = false;
 }
 
 function setMessage(text) {
@@ -103,9 +145,11 @@ function loadFen(fen) {
 }
 
 function go(screen) {
+  if (ui.screen === "game") saveUnfinishedGame();
+  stopComputer();
   ui.screen = screen;
   ui.overlay = null;
-  ui.locked = false;
+  ui.celebration = null;
   render();
 }
 
@@ -138,6 +182,7 @@ function startPuzzle(id) {
 }
 
 function startGame(mode, level = "easy") {
+  stopComputer();
   ui.mode = mode;
   ui.level = level;
   ui.playerColor = "w";
@@ -147,13 +192,58 @@ function startGame(mode, level = "easy") {
   ui.flipped = false;
   ui.starsLeft = [];
   ui.collected = 0;
+  ui.overlay = null;
+  ui.celebration = null;
   resetBoardInteraction();
-  ui.message = mode === "hotseat" ? "White goes first. Pass the device after each move." : "Your turn. Tap a piece.";
+  ui.message =
+    mode === "hotseat"
+      ? "White goes first. Pass the device after each move."
+      : level === "easy"
+        ? "1v1 vs Pip. Your turn. Tap a piece."
+        : "Your turn. Tap a piece.";
   ui.screen = "game";
   progress.games += 1;
+  clearSavedGame();
   persist();
   render();
   if (mode === "cpu" && ui.game.turn !== ui.playerColor) queueComputer();
+}
+
+function resumeGame() {
+  const saved = progress.savedGame;
+  if (!saved) return;
+  stopComputer();
+  ui.mode = saved.mode;
+  ui.level = saved.level || "easy";
+  ui.playerColor = saved.playerColor || "w";
+  ui.game = parseFen(saved.fen);
+  ui.history = (saved.history || []).map((entry) => ({
+    state: parseFen(entry.fen),
+    lastMove: entry.lastMove,
+    starsLeft: [],
+    collected: 0,
+  }));
+  ui.lastMove = saved.lastMove || null;
+  ui.flipped = false;
+  ui.starsLeft = [];
+  ui.collected = 0;
+  ui.overlay = null;
+  ui.celebration = null;
+  resetBoardInteraction();
+  ui.screen = "game";
+  const status = gameStatus(ui.game);
+  if (status.over) {
+    finishGame(status);
+    return;
+  }
+  if (ui.mode === "cpu" && ui.game.turn !== ui.playerColor) {
+    ui.message = `${ui.opponentName} is thinking...`;
+    render();
+    queueComputer();
+    return;
+  }
+  ui.message = ui.mode === "hotseat" ? (ui.game.turn === "w" ? "White's turn." : "Black's turn.") : "Your turn. The game is still going.";
+  render();
 }
 
 function squareList() {
@@ -214,6 +304,15 @@ function playMove(move) {
   resetBoardInteraction();
   if (move.capture) sounds.capture();
   else sounds.move();
+  if (ui.screen === "game" && move.capture) {
+    const cap = capturedSquare(before, move);
+    const taken = cap ? before.board[cap.rank][cap.file] : null;
+    if (taken && taken.type === "q" && before.turn === ui.playerColor) {
+      progress.capturedQueen = true;
+      persist();
+      celebrateNewBadges();
+    }
+  }
 
   if (ui.screen === "lesson-play") {
     handleLessonMove(move);
@@ -272,11 +371,12 @@ function finishLessonStep() {
     progress.stars += 3;
     persist();
   }
+  celebrateNewBadges();
   sounds.win();
   ui.message = "Lesson done!";
   ui.overlay = {
     title: "Lesson done!",
-    text: `You earned a sticker for ${lesson.title}.`,
+    text: `You earned a badge for ${lesson.title}.`,
     action: "learn",
     label: "More lessons",
   };
@@ -291,6 +391,7 @@ function handlePuzzleMove(before, move) {
       progress.stars += 1;
       persist();
     }
+    celebrateNewBadges();
     sounds.win();
     ui.message = "Solved!";
     ui.overlay = {
@@ -318,7 +419,8 @@ function handleGameMove() {
     return;
   }
   if (ui.mode === "cpu" && ui.game.turn !== ui.playerColor) {
-    ui.message = "My turn...";
+    ui.message = `${ui.level === "easy" ? ui.opponentName : "The computer"} is thinking...`;
+    saveUnfinishedGame();
     render();
     queueComputer();
     return;
@@ -326,26 +428,31 @@ function handleGameMove() {
   if (status.check) ui.message = "Check! The king is in danger.";
   else if (ui.mode === "hotseat") ui.message = ui.game.turn === "w" ? "White's turn." : "Black's turn.";
   else ui.message = "Your turn.";
+  saveUnfinishedGame();
   render();
 }
 
 function finishGame(status) {
   let title = "Game over";
   let text = "Want to play again?";
+  progress.gamesFinished = (progress.gamesFinished || 0) + 1;
+  if (ui.mode === "cpu" && ui.level === "easy") {
+    progress.beginnerGames = (progress.beginnerGames || 0) + 1;
+  }
   if (status.result === "checkmate") {
     const playerWon = ui.mode === "hotseat" || status.winner === ui.playerColor;
     if (ui.mode === "hotseat") {
       title = "Checkmate!";
-      text = status.winner === "w" ? "White wins. Great game!" : "Black wins. Great game!";
+      text = status.winner === "w" ? "White wins. The game is over." : "Black wins. The game is over.";
       progress.hotseat += 1;
     } else if (playerWon) {
       title = "You won!";
-      text = "Checkmate! What a royal win.";
+      text = `Checkmate! You beat ${ui.level === "easy" ? ui.opponentName : "the computer"}.`;
       progress.wins += 1;
       progress.stars += 2;
     } else {
       title = "Good game!";
-      text = "The computer won this time. Try again?";
+      text = `${ui.level === "easy" ? ui.opponentName : "The computer"} won by checkmate. You can try again.`;
     }
   } else if (status.result === "stalemate") {
     title = "Stalemate";
@@ -354,18 +461,27 @@ function finishGame(status) {
     title = "Draw";
     text = "Nobody wins this one. Nice playing.";
   }
+  clearSavedGame();
   persist();
+  celebrateNewBadges();
   sounds.win();
   ui.message = title;
-  ui.overlay = { title, text, action: "play", label: "Play again" };
+  ui.overlay = { title, text, action: "again", label: "Play Again" };
   render();
 }
 
 function queueComputer() {
   ui.locked = true;
   render();
-  window.setTimeout(() => {
-    const move = chooseMove(ui.game, ui.level);
+  ui.cpuTimer = window.setTimeout(() => {
+    ui.cpuTimer = null;
+    let move = null;
+    try {
+      move = chooseMove(ui.game, ui.level);
+    } catch {
+      move = null;
+    }
+    if (!move) move = legalMoves(ui.game)[0] || null;
     ui.locked = false;
     if (!move) {
       handleGameMove();
@@ -400,6 +516,7 @@ function undo() {
   }
   resetBoardInteraction();
   ui.message = ui.screen === "game" ? "Move taken back. Your turn." : "Move taken back.";
+  if (ui.screen === "game") saveUnfinishedGame();
   render();
 }
 
@@ -462,7 +579,7 @@ function topbar() {
       <h1>Little Queens</h1>
     </button>
     <div class="top-actions">
-      <button class="icon-btn sticker-btn" data-go="stickers" aria-label="Stickers"><span aria-hidden="true">⭐</span><span class="btn-label"> Stickers</span></button>
+      <button class="icon-btn sticker-btn" data-go="badges" aria-label="Badges"><span aria-hidden="true">🏅</span><span class="btn-label"> Badges</span></button>
       <button class="icon-btn sound-btn" data-sound aria-label="Sound"><span aria-hidden="true">${progress.sound === false ? "🔇" : "🔊"}</span><span class="btn-label"> ${progress.sound === false ? "Sound off" : "Sound on"}</span></button>
     </div>
   </div>`;
@@ -479,13 +596,27 @@ function overlayHtml() {
       </div>
     </div></div>`;
   }
+  if (ui.celebration?.length) {
+    const badge = ui.celebration[0];
+    return `<div class="overlay"><div class="dialog">
+      <img src="./assets/queen.webp" alt="" width="120" />
+      <div class="badge-burst">${badge.icon}</div>
+      <h3>New badge!</h3>
+      <p>${badge.label}</p>
+      <p>${badge.how}</p>
+      <div class="dialog-actions">
+        <button class="btn" data-dismiss-badge>Yay!</button>
+      </div>
+    </div></div>`;
+  }
   if (!ui.overlay) return "";
+  const again = ui.overlay.action === "again";
   return `<div class="overlay"><div class="dialog">
     <img src="./assets/queen.webp" alt="" width="120" />
     <h3>${ui.overlay.title}</h3>
     <p>${ui.overlay.text}</p>
     <div class="dialog-actions">
-      <button class="btn" data-go="${ui.overlay.action}">${ui.overlay.label}</button>
+      <button class="btn" ${again ? "data-again" : `data-go="${ui.overlay.action}"`}>${ui.overlay.label}</button>
       <button class="btn secondary" data-go="home">Home</button>
     </div>
   </div></div>`;
@@ -502,10 +633,13 @@ function homeScreen() {
       </div>
     </section>
     <section class="menu">
+      <button class="card-btn featured" data-start="cpu" data-level="easy"><span class="emoji">♟️</span><span><strong>1v1 vs Beginner</strong><span>Play a full game with Pip.</span></span></button>
+      ${progress.savedGame ? `<button class="card-btn" data-resume><span class="emoji">⏸️</span><span><strong>Resume game</strong><span>Keep playing where you stopped.</span></span></button>` : ""}
       <button class="card-btn" data-go="learn"><span class="emoji">📖</span><span><strong>Learn</strong><span>See how each piece moves.</span></span></button>
       <button class="card-btn" data-go="puzzles"><span class="emoji">🧩</span><span><strong>Puzzles</strong><span>Tiny chess riddles.</span></span></button>
-      <button class="card-btn" data-go="play"><span class="emoji">👑</span><span><strong>Play</strong><span>A gentle game of chess.</span></span></button>
-      <button class="card-btn" data-go="stickers"><span class="emoji">🌟</span><span><strong>Stickers</strong><span>See what you collected.</span></span></button>
+      <button class="card-btn" data-go="play"><span class="emoji">👑</span><span><strong>More games</strong><span>Clever, brave, or two players.</span></span></button>
+      <button class="card-btn" data-go="quests"><span class="emoji">🗺️</span><span><strong>Quests</strong><span>See what to try next.</span></span></button>
+      <button class="card-btn" data-go="badges"><span class="emoji">🏅</span><span><strong>Badges</strong><span>Your cute badge collection.</span></span></button>
     </section>
     <p class="footer-note">No ads. Progress stays on this device.</p>`;
 }
@@ -545,9 +679,10 @@ function playScreen() {
   return `${topbar()}
     <section class="panel">
       <h2>Play</h2>
-      <p class="lead">Pick a game. Easy is a gentle friend.</p>
+      <p class="lead">Play a whole game until checkmate or a draw.</p>
       <div class="menu" style="margin-top:12px">
-        <button class="choice" data-start="cpu" data-level="easy"><strong>Easy computer</strong><div>A kind first game.</div></button>
+        ${progress.savedGame ? `<button class="choice" data-resume><strong>Resume game</strong><div>Keep playing the unfinished game.</div></button>` : ""}
+        <button class="choice featured" data-start="cpu" data-level="easy"><strong>1v1 vs Beginner</strong><div>Pip is a friendly beginner. The game goes to the end.</div></button>
         <button class="choice" data-start="cpu" data-level="clever"><strong>Clever computer</strong><div>A little more tricky.</div></button>
         <button class="choice" data-start="cpu" data-level="brave"><strong>Brave computer</strong><div>Thinks two moves ahead.</div></button>
         <button class="choice" data-start="hotseat"><strong>Two players</strong><div>Pass the device and take turns.</div></button>
@@ -574,15 +709,44 @@ function playSurface(title, back) {
     </section>`;
 }
 
-function stickersScreen() {
+function gameTitle() {
+  if (ui.mode === "hotseat") return "Two players";
+  if (ui.level === "easy") return "1v1 vs Pip";
+  if (ui.level === "clever") return "Clever computer";
+  return "Brave computer";
+}
+
+function questsScreen() {
   return `${topbar()}
     <section class="panel">
-      <h2>Stickers</h2>
-      <p class="lead">Collect stars as you learn and play.</p>
+      <h2>Quests</h2>
+      <p class="lead">Finish quests at your own pace. No rush.</p>
+      <div class="quest-list">
+        ${QUESTS.map((quest) => {
+          const state = questProgress(quest, progress);
+          const pct = Math.round((state.current / state.goal) * 100);
+          return `<div class="quest ${state.done ? "done" : ""}">
+            <strong>${quest.title}</strong>
+            <div>${quest.blurb}</div>
+            <div class="quest-bar"><span style="width:${pct}%"></span></div>
+            <div class="quest-count">${state.done ? "Done!" : `${state.current} / ${state.goal}`}</div>
+          </div>`;
+        }).join("")}
+      </div>
+      <div class="controls" style="margin-top:14px"><button class="btn secondary" data-go="home">Home</button></div>
+    </section>`;
+}
+
+function badgesScreen() {
+  const earned = BADGES.filter((badge) => badgeEarned(badge, progress, PUZZLES.length)).length;
+  return `${topbar()}
+    <section class="panel">
+      <h2>Badges</h2>
+      <p class="lead">${earned} of ${BADGES.length} badges. Locked badges show how to earn them.</p>
       <div class="stickers" style="margin-top:12px">
-        ${STICKERS.map((sticker) => {
-          const open = stickerUnlocked(sticker);
-          return `<div class="sticker ${open ? "" : "locked"}"><div style="font-size:2rem">${open ? "👑" : "🔒"}</div><strong>${sticker.label}</strong></div>`;
+        ${BADGES.map((badge) => {
+          const open = badgeEarned(badge, progress, PUZZLES.length);
+          return `<div class="sticker ${open ? "" : "locked"}"><div class="badge-icon">${open ? badge.icon : "🔒"}</div><strong>${badge.label}</strong><div class="badge-how">${badge.how}</div></div>`;
         }).join("")}
       </div>
       <div class="controls" style="margin-top:14px"><button class="btn secondary" data-go="home">Home</button></div>
@@ -595,10 +759,11 @@ function render() {
   else if (ui.screen === "learn") html = learnScreen();
   else if (ui.screen === "puzzles") html = puzzlesScreen();
   else if (ui.screen === "play") html = playScreen();
-  else if (ui.screen === "stickers") html = stickersScreen();
   else if (ui.screen === "lesson-play") html = playSurface(currentLesson().title, "learn");
   else if (ui.screen === "puzzle-play") html = playSurface(currentPuzzle().title, "puzzles");
-  else if (ui.screen === "game") html = playSurface(ui.mode === "hotseat" ? "Two players" : "Play", "play");
+  else if (ui.screen === "quests") html = questsScreen();
+  else if (ui.screen === "badges" || ui.screen === "stickers") html = badgesScreen();
+  else if (ui.screen === "game") html = playSurface(gameTitle(), "play");
   app.innerHTML = html + overlayHtml();
   bind();
 }
@@ -615,6 +780,13 @@ function bind() {
   });
   app.querySelectorAll("[data-start]").forEach((el) => {
     el.addEventListener("click", () => startGame(el.getAttribute("data-start"), el.getAttribute("data-level") || "easy"));
+  });
+  app.querySelector("[data-resume]")?.addEventListener("click", resumeGame);
+  app.querySelector("[data-again]")?.addEventListener("click", () => startGame(ui.mode, ui.level));
+  app.querySelector("[data-dismiss-badge]")?.addEventListener("click", () => {
+    ui.celebration = ui.celebration.slice(1);
+    if (!ui.celebration.length) ui.celebration = null;
+    render();
   });
   app.querySelectorAll("[data-square]").forEach((el) => {
     el.addEventListener("click", () => onSquareTap(el.getAttribute("data-square")));

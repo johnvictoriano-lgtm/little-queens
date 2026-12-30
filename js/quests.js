@@ -1,0 +1,128 @@
+/** Quests and badges for Little Queens. Progress stays on the device. */
+
+export const PIECE_LESSONS = ["pawn", "rook", "bishop", "knight", "queen", "king"];
+
+export const QUESTS = [
+  {
+    id: "first-game",
+    title: "First full game",
+    blurb: "Finish one whole game.",
+    goal: 1,
+    progress: (p) => p.gamesFinished || 0,
+  },
+  {
+    id: "puzzle-five",
+    title: "Puzzle pal",
+    blurb: "Solve 5 puzzles.",
+    goal: 5,
+    progress: (p) => Object.keys(p.puzzles || {}).length,
+  },
+  {
+    id: "learn-pieces",
+    title: "Piece school",
+    blurb: "Learn all six pieces.",
+    goal: 6,
+    progress: (p) => PIECE_LESSONS.filter((id) => p.lessons?.[id]).length,
+  },
+  {
+    id: "first-win",
+    title: "Royal win",
+    blurb: "Win a game.",
+    goal: 1,
+    progress: (p) => p.wins || 0,
+  },
+  {
+    id: "capture-queen",
+    title: "Queen catcher",
+    blurb: "Capture a queen.",
+    goal: 1,
+    progress: (p) => (p.capturedQueen ? 1 : 0),
+  },
+  {
+    id: "check-mate-lessons",
+    title: "King safety",
+    blurb: "Finish Check and Checkmate.",
+    goal: 2,
+    progress: (p) => ["check", "checkmate"].filter((id) => p.lessons?.[id]).length,
+  },
+  {
+    id: "puzzle-eight",
+    title: "Puzzle hero",
+    blurb: "Solve 8 puzzles.",
+    goal: 8,
+    progress: (p) => Object.keys(p.puzzles || {}).length,
+  },
+  {
+    id: "play-pip",
+    title: "Play with Pip",
+    blurb: "Finish a 1v1 game with Pip.",
+    goal: 1,
+    progress: (p) => p.beginnerGames || 0,
+  },
+];
+
+export const BADGES = [
+  { id: "pawn", icon: "♙", label: "Pawn pal", how: "Finish the Pawn lesson.", need: { type: "lesson", id: "pawn" } },
+  { id: "rook", icon: "♖", label: "Rook tower", how: "Finish the Rook lesson.", need: { type: "lesson", id: "rook" } },
+  { id: "bishop", icon: "♗", label: "Bishop hat", how: "Finish the Bishop lesson.", need: { type: "lesson", id: "bishop" } },
+  { id: "knight", icon: "♘", label: "Knight hop", how: "Finish the Knight lesson.", need: { type: "lesson", id: "knight" } },
+  { id: "queen", icon: "♕", label: "Queen sparkle", how: "Finish the Queen lesson.", need: { type: "lesson", id: "queen" } },
+  { id: "king", icon: "♔", label: "King crown", how: "Finish the King lesson.", need: { type: "lesson", id: "king" } },
+  { id: "check", icon: "🛡️", label: "Safe king", how: "Finish the Check lesson.", need: { type: "lesson", id: "check" } },
+  { id: "mate", icon: "🏁", label: "Checkmate", how: "Finish the Checkmate lesson.", need: { type: "lesson", id: "checkmate" } },
+  { id: "puzzle1", icon: "🧩", label: "First puzzle", how: "Solve 1 puzzle.", need: { type: "puzzles", count: 1 } },
+  { id: "puzzle3", icon: "⭐", label: "Puzzle star", how: "Solve 3 puzzles.", need: { type: "puzzles", count: 3 } },
+  { id: "puzzle5", icon: "🌟", label: "Puzzle pal", how: "Solve 5 puzzles.", need: { type: "puzzles", count: 5 } },
+  { id: "puzzle8", icon: "🏅", label: "Puzzle hero", how: "Solve 8 puzzles.", need: { type: "puzzles", count: 8 } },
+  { id: "puzzleAll", icon: "👑", label: "Puzzle queen", how: "Solve every puzzle.", need: { type: "puzzles", count: "all" } },
+  { id: "game1", icon: "🎲", label: "Game finisher", how: "Finish one full game.", need: { type: "gamesFinished", count: 1 } },
+  { id: "pip", icon: "🤝", label: "Pip's friend", how: "Finish a 1v1 game with Pip.", need: { type: "beginnerGames", count: 1 } },
+  { id: "win", icon: "🏆", label: "First win", how: "Win a game.", need: { type: "wins", count: 1 } },
+  { id: "win3", icon: "💫", label: "Three wins", how: "Win 3 games.", need: { type: "wins", count: 3 } },
+  { id: "queenCatch", icon: "👸", label: "Queen catcher", how: "Capture a queen.", need: { type: "capturedQueen" } },
+  { id: "friend", icon: "🧸", label: "Two players", how: "Finish a two-player game.", need: { type: "hotseat", count: 1 } },
+  { id: "school", icon: "📚", label: "Piece scholar", how: "Learn all six pieces.", need: { type: "allPieces" } },
+];
+
+export function questProgress(quest, progress) {
+  const current = Math.min(quest.goal, quest.progress(progress));
+  return { current, goal: quest.goal, done: current >= quest.goal };
+}
+
+export function badgeEarned(badge, progress, puzzleCount = 15) {
+  const need = badge.need;
+  if (need.type === "lesson") return Boolean(progress.lessons?.[need.id]);
+  if (need.type === "puzzles") {
+    const solved = Object.keys(progress.puzzles || {}).length;
+    const target = need.count === "all" ? puzzleCount : need.count;
+    return solved >= target;
+  }
+  if (need.type === "gamesFinished") return (progress.gamesFinished || 0) >= need.count;
+  if (need.type === "beginnerGames") return (progress.beginnerGames || 0) >= need.count;
+  if (need.type === "wins") return (progress.wins || 0) >= need.count;
+  if (need.type === "capturedQueen") return Boolean(progress.capturedQueen);
+  if (need.type === "hotseat") return (progress.hotseat || 0) >= need.count;
+  if (need.type === "allPieces") return PIECE_LESSONS.every((id) => progress.lessons?.[id]);
+  return false;
+}
+
+export function earnedBadgeIds(progress, puzzleCount = 15) {
+  return BADGES.filter((badge) => badgeEarned(badge, progress, puzzleCount)).map((badge) => badge.id);
+}
+
+export function newlyEarnedBadges(progress, puzzleCount = 15) {
+  const known = progress.badges || {};
+  return BADGES.filter((badge) => badgeEarned(badge, progress, puzzleCount) && !known[badge.id]);
+}
+
+export function markBadgesEarned(progress, badges) {
+  progress.badges = { ...(progress.badges || {}) };
+  for (const badge of badges) progress.badges[badge.id] = true;
+  return progress;
+}
+
+export function syncLegacyBadges(progress, puzzleCount = 15) {
+  const earned = newlyEarnedBadges(progress, puzzleCount);
+  markBadgesEarned(progress, earned);
+  return earned;
+}
