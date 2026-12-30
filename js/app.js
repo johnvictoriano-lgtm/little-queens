@@ -458,7 +458,7 @@ function topbar() {
   const soundLabel = progress.sound === false ? "🔇 Sound off" : "🔊 Sound on";
   return `<div class="topbar">
     <button class="brand" data-go="home" aria-label="Home">
-      <img src="./assets/queen.svg" alt="" />
+      <img src="./assets/queen-logo.webp" alt="" />
       <h1>Little Queens</h1>
     </button>
     <div class="top-actions">
@@ -481,7 +481,7 @@ function overlayHtml() {
   }
   if (!ui.overlay) return "";
   return `<div class="overlay"><div class="dialog">
-    <img src="./assets/queen.svg" alt="" width="90" />
+    <img src="./assets/queen.webp" alt="" width="120" />
     <h3>${ui.overlay.title}</h3>
     <p>${ui.overlay.text}</p>
     <div class="dialog-actions">
@@ -494,7 +494,7 @@ function overlayHtml() {
 function homeScreen() {
   return `${topbar()}
     <section class="hero">
-      <img src="./assets/queen.svg" alt="Little Queen" />
+      <img src="./assets/queen.webp" alt="Little Queen" />
       <div>
         <h2>Hello, friend!</h2>
         <p>Learn the pieces, solve tiny puzzles, and play a friendly game.</p>

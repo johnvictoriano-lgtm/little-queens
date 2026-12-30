@@ -54,7 +54,8 @@ Little Queens has no ads, no accounts, no analytics, and no tracking. It does no
 
 ## Licenses
 
-- App code, chess rules engine, lessons, puzzles, queen character, piece drawings, and icons: original work for this project.
+- App code, chess rules engine, lessons, puzzles, piece drawings, and icons: original work for this project.
+- Queen mascot illustration: supplied for this app, then background-removed, cropped, and compressed for local use.
 - **Fredoka** font: SIL Open Font License 1.1. See `assets/fonts/OFL-Fredoka.txt`.
 - **Nunito** font: SIL Open Font License 1.1. See `assets/fonts/OFL-Nunito.txt`.
 

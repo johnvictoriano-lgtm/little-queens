@@ -1,4 +1,4 @@
-const CACHE = "little-queens-v4";
+const CACHE = "little-queens-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -10,7 +10,8 @@ const ASSETS = [
   "./js/pieces.js",
   "./js/storage.js",
   "./js/sound.js",
-  "./assets/queen.svg",
+  "./assets/queen.webp",
+  "./assets/queen-logo.webp",
   "./assets/fonts/Fredoka.ttf",
   "./assets/fonts/Nunito.ttf",
   "./assets/icons/favicon.svg",
