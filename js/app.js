@@ -26,7 +26,16 @@ import {
 } from "./quests.js";
 import { pieceSvg, PIECE_NAMES } from "./pieces.js";
 import { loadProgress, saveProgress } from "./storage.js";
-import { sounds, setSoundEnabled } from "./sound.js";
+import { sounds, setSoundEnabled, setMusicEnabled, unlockAudio } from "./sound.js";
+import { COUNTRIES, CONTINENTS, flagSrc } from "./countries.js";
+import {
+  makeQuizRound,
+  makeTriviaRound,
+  makeMemoryDeck,
+  cardsMatch,
+  markFlagLearned,
+  learnedCount,
+} from "./flags-game.js";
 
 const CHEERS = ["Nice!", "You did it!", "Sparkly move!", "Great job!", "Yes!"];
 const RETRY = ["Try a star square.", "Almost! Try again.", "You can do it.", "Look for a safe square."];
@@ -36,6 +45,7 @@ const progress = loadProgress();
 syncLegacyBadges(progress, PUZZLES.length);
 saveProgress(progress);
 setSoundEnabled(progress.sound !== false);
+setMusicEnabled(progress.music !== false);
 
 const ui = {
   screen: "home",
@@ -62,6 +72,7 @@ const ui = {
   lessonFen: null,
   cpuTimer: null,
   opponentName: "Pip",
+  flag: null,
 };
 
 function cheer() {
@@ -81,7 +92,7 @@ function celebrateNewBadges() {
   markBadgesEarned(progress, fresh);
   persist();
   ui.celebration = fresh;
-  sounds.win();
+  sounds.badge();
 }
 
 function saveUnfinishedGame() {
@@ -464,7 +475,8 @@ function finishGame(status) {
   clearSavedGame();
   persist();
   celebrateNewBadges();
-  sounds.win();
+  if (status.result === "checkmate") sounds.checkmate();
+  else sounds.win();
   ui.message = title;
   ui.overlay = { title, text, action: "again", label: "Play Again" };
   render();
@@ -581,6 +593,7 @@ function topbar() {
     <div class="top-actions">
       <button class="icon-btn sticker-btn" data-go="badges" aria-label="Badges"><span aria-hidden="true">🏅</span><span class="btn-label"> Badges</span></button>
       <button class="icon-btn sound-btn" data-sound aria-label="Sound"><span aria-hidden="true">${progress.sound === false ? "🔇" : "🔊"}</span><span class="btn-label"> ${progress.sound === false ? "Sound off" : "Sound on"}</span></button>
+      <button class="icon-btn sound-btn" data-music aria-label="Music"><span aria-hidden="true">${progress.music === false ? "🔈" : "🎵"}</span><span class="btn-label"> ${progress.music === false ? "Music off" : "Music on"}</span></button>
     </div>
   </div>`;
 }
@@ -635,6 +648,7 @@ function homeScreen() {
     <section class="menu">
       <button class="card-btn featured" data-start="cpu" data-level="easy"><span class="emoji">♟️</span><span><strong>1v1 vs Beginner</strong><span>Play a full game with Pip.</span></span></button>
       ${progress.savedGame ? `<button class="card-btn" data-resume><span class="emoji">⏸️</span><span><strong>Resume game</strong><span>Keep playing where you stopped.</span></span></button>` : ""}
+      <button class="card-btn" data-go="flags"><span class="emoji">🏳️</span><span><strong>World Flags</strong><span>Quiz, memory, and trivia.</span></span></button>
       <button class="card-btn" data-go="learn"><span class="emoji">📖</span><span><strong>Learn</strong><span>See how each piece moves.</span></span></button>
       <button class="card-btn" data-go="puzzles"><span class="emoji">🧩</span><span><strong>Puzzles</strong><span>Tiny chess riddles.</span></span></button>
       <button class="card-btn" data-go="play"><span class="emoji">👑</span><span><strong>More games</strong><span>Clever, brave, or two players.</span></span></button>
@@ -753,6 +767,234 @@ function badgesScreen() {
     </section>`;
 }
 
+function flagImg(code, alt) {
+  return `<img class="flag-img" src="${flagSrc(code)}" alt="${alt}" />`;
+}
+
+function flagsMenuScreen() {
+  const learned = learnedCount(progress);
+  return `${topbar()}
+    <section class="panel">
+      <h2>World Flags</h2>
+      <p class="lead">Learn flags from around the world. You know ${learned} of ${COUNTRIES.length}.</p>
+      <div class="menu" style="margin-top:12px">
+        <button class="choice featured" data-flag-start="quiz" data-level="easy"><strong>Flag quiz</strong><div>See a flag. Pick the country.</div></button>
+        <button class="choice" data-flag-start="reverse" data-level="easy"><strong>Find the flag</strong><div>See a country. Pick its flag.</div></button>
+        <button class="choice" data-flag-start="memory" data-level="easy"><strong>Memory match</strong><div>Match flags with country names.</div></button>
+        <button class="choice" data-flag-start="trivia" data-level="easy"><strong>Flag trivia</strong><div>Capitals, continents, and colors.</div></button>
+        <button class="choice" data-go="flag-collection"><strong>My flag collection</strong><div>${learned} flags learned.</div></button>
+      </div>
+      <p class="lead" style="margin-top:12px">Try a continent when easy feels comfy.</p>
+      <div class="grid-2" style="margin-top:8px">
+        ${CONTINENTS.map((name) => `<button class="choice" data-flag-start="quiz" data-level="continent" data-continent="${name}"><strong>${name}</strong><div>Flags from ${name}.</div></button>`).join("")}
+        <button class="choice" data-flag-start="quiz" data-level="world"><strong>Whole world</strong><div>Flags from every country.</div></button>
+      </div>
+      <div class="controls" style="margin-top:14px"><button class="btn secondary" data-go="home">Home</button></div>
+    </section>`;
+}
+
+function flagCollectionScreen() {
+  return `${topbar()}
+    <section class="panel">
+      <h2>My flags</h2>
+      <p class="lead">${learnedCount(progress)} of ${COUNTRIES.length} flags learned.</p>
+      <div class="flag-grid">
+        ${COUNTRIES.map((country) => {
+          const open = Boolean(progress.flagsLearned?.[country.code]);
+          return `<div class="flag-card ${open ? "" : "locked"}">${open ? flagImg(country.code, country.name) : `<div class="flag-locked">?</div>`}<span>${open ? country.name : "Not yet"}</span></div>`;
+        }).join("")}
+      </div>
+      <div class="controls" style="margin-top:14px"><button class="btn secondary" data-go="flags">Back</button></div>
+    </section>`;
+}
+
+function startFlagGame(mode, level, continent = "World") {
+  unlockAudio();
+  ui.flag = {
+    mode,
+    level,
+    continent,
+    score: 0,
+    asked: 0,
+    streak: 0,
+    total: mode === "memory" ? 0 : 8,
+    message: "You can do it!",
+    question: null,
+    deck: [],
+    open: [],
+    matched: [],
+    lock: false,
+  };
+  if (mode === "memory") {
+    ui.flag.deck = makeMemoryDeck({ level, continent });
+    ui.flag.message = "Find the matching pairs.";
+  } else {
+    nextFlagQuestion();
+  }
+  ui.screen = "flag-play";
+  render();
+}
+
+function nextFlagQuestion() {
+  const flag = ui.flag;
+  if (flag.mode === "trivia") flag.question = makeTriviaRound({ level: flag.level, continent: flag.continent });
+  else flag.question = makeQuizRound({ level: flag.level, continent: flag.continent, reverse: flag.mode === "reverse" });
+  flag.message = flag.question.prompt;
+}
+
+function noteFlagStreak() {
+  progress.bestFlagStreak = Math.max(progress.bestFlagStreak || 0, ui.flag.streak);
+}
+
+function finishFlagGame() {
+  const flag = ui.flag;
+  if (flag.mode === "quiz") progress.flagQuizzes = (progress.flagQuizzes || 0) + 1;
+  if (flag.mode === "reverse") progress.flagReverse = (progress.flagReverse || 0) + 1;
+  if (flag.mode === "trivia") progress.triviaRounds = (progress.triviaRounds || 0) + 1;
+  if (flag.mode === "memory") progress.memoryWins = (progress.memoryWins || 0) + 1;
+  persist();
+  celebrateNewBadges();
+  sounds.win();
+  ui.overlay = {
+    title: "Great job!",
+    text: flag.mode === "memory" ? "You found every pair!" : `You got ${flag.score} right. Want another round?`,
+    action: "flags",
+    label: "More flags",
+  };
+  render();
+}
+
+function answerFlag(index) {
+  const flag = ui.flag;
+  if (!flag?.question || ui.overlay) return;
+  const choice = flag.question.choices[index];
+  const correct = flag.question.kind === "flag-to-name" || flag.question.kind === "name-to-flag"
+    ? choice.code === flag.question.answer.code
+    : Boolean(choice.correct);
+  flag.asked += 1;
+  if (correct) {
+    flag.score += 1;
+    flag.streak += 1;
+    noteFlagStreak();
+    markFlagLearned(progress, flag.question.answer.code);
+    persist();
+    celebrateNewBadges();
+    sounds.correct();
+    flag.message = `${cheer()} ${flag.question.fact || "That is right!"}`;
+  } else {
+    flag.streak = 0;
+    sounds.wrong();
+    const answer = flag.question.answer;
+    flag.message = `Almost! This is ${answer.name}. ${flag.question.fact || ""}`.trim();
+    markFlagLearned(progress, answer.code);
+    persist();
+  }
+  flag.question = null;
+  render();
+  window.setTimeout(() => {
+    if (!ui.flag || ui.screen !== "flag-play") return;
+    if (ui.flag.asked >= ui.flag.total) finishFlagGame();
+    else {
+      nextFlagQuestion();
+      render();
+    }
+  }, 1100);
+}
+
+function flipMemory(id) {
+  const flag = ui.flag;
+  if (!flag || flag.lock || flag.matched.includes(id) || flag.open.includes(id)) return;
+  sounds.flip();
+  flag.open.push(id);
+  if (flag.open.length < 2) {
+    render();
+    return;
+  }
+  const [aId, bId] = flag.open;
+  const a = flag.deck.find((card) => card.id === aId);
+  const b = flag.deck.find((card) => card.id === bId);
+  if (cardsMatch(a, b)) {
+    flag.matched.push(aId, bId);
+    flag.open = [];
+    flag.streak += 1;
+    noteFlagStreak();
+    markFlagLearned(progress, a.code);
+    persist();
+    celebrateNewBadges();
+    sounds.correct();
+    flag.message = `${cheer()} ${a.name}!`;
+    if (flag.matched.length === flag.deck.length) {
+      render();
+      window.setTimeout(() => finishFlagGame(), 700);
+      return;
+    }
+    render();
+    return;
+  }
+  flag.lock = true;
+  flag.streak = 0;
+  sounds.wrong();
+  flag.message = "Try another pair.";
+  render();
+  window.setTimeout(() => {
+    if (!ui.flag) return;
+    ui.flag.open = [];
+    ui.flag.lock = false;
+    ui.flag.message = "Find the matching pairs.";
+    render();
+  }, 800);
+}
+
+function flagPlayScreen() {
+  const flag = ui.flag;
+  if (!flag) return flagsMenuScreen();
+  if (flag.mode === "memory") {
+    return `${topbar()}
+      <section class="panel">
+        <h2>Memory match</h2>
+        <p class="speech">${flag.message}</p>
+        <div class="memory-grid">
+          ${flag.deck.map((card) => {
+            const show = flag.open.includes(card.id) || flag.matched.includes(card.id);
+            const face = card.face === "flag" ? flagImg(card.code, card.name) : `<strong>${card.name}</strong>`;
+            return `<button class="memory-card ${show ? "open" : ""}" data-memory="${card.id}" ${flag.matched.includes(card.id) ? "disabled" : ""}>${show ? face : "★"}</button>`;
+          }).join("")}
+        </div>
+        <div class="controls" style="margin-top:14px"><button class="btn secondary" data-go="flags">Back</button></div>
+      </section>`;
+  }
+  const q = flag.question;
+  const showFlag = q && (flag.mode === "quiz" || q.kind === "look" || q.kind === "continent" || q.kind === "capital");
+  return `${topbar()}
+    <section class="panel">
+      <h2>${flag.mode === "trivia" ? "Flag trivia" : flag.mode === "reverse" ? "Find the flag" : "Flag quiz"}</h2>
+      <p class="speech">${flag.message}</p>
+      ${q && flag.mode !== "reverse" && q.kind !== "look" ? `<div class="flag-hero">${flagImg(q.answer.code, "Flag")}</div>` : ""}
+      <div class="flag-choices">
+        ${q ? q.choices.map((choice, index) => {
+          if (flag.mode === "reverse" || q.kind === "look") {
+            return `<button class="flag-choice" data-flag-answer="${index}">${flagImg(choice.code, choice.name || choice.label)}</button>`;
+          }
+          return `<button class="flag-choice" data-flag-answer="${index}">${choice.name || choice.label}</button>`;
+        }).join("") : `<p class="lead">Nice try. Next flag is coming.</p>`}
+      </div>
+      <p class="lead">Score: ${flag.score} · Question ${Math.min(flag.asked + (q ? 1 : 0), flag.total)} of ${flag.total}</p>
+      <div class="controls" style="margin-top:14px"><button class="btn secondary" data-go="flags">Back</button></div>
+    </section>`;
+}
+
+function bindFlagControls() {
+  app.querySelectorAll("[data-flag-start]").forEach((el) => {
+    el.addEventListener("click", () => startFlagGame(el.getAttribute("data-flag-start"), el.getAttribute("data-level") || "easy", el.getAttribute("data-continent") || "World"));
+  });
+  app.querySelectorAll("[data-flag-answer]").forEach((el) => {
+    el.addEventListener("click", () => answerFlag(Number(el.getAttribute("data-flag-answer"))));
+  });
+  app.querySelectorAll("[data-memory]").forEach((el) => {
+    el.addEventListener("click", () => flipMemory(el.getAttribute("data-memory")));
+  });
+}
+
 function render() {
   let html = "";
   if (ui.screen === "home") html = homeScreen();
@@ -764,6 +1006,9 @@ function render() {
   else if (ui.screen === "quests") html = questsScreen();
   else if (ui.screen === "badges" || ui.screen === "stickers") html = badgesScreen();
   else if (ui.screen === "game") html = playSurface(gameTitle(), "play");
+  else if (ui.screen === "flags") html = flagsMenuScreen();
+  else if (ui.screen === "flag-collection") html = flagCollectionScreen();
+  else if (ui.screen === "flag-play") html = flagPlayScreen();
   app.innerHTML = html + overlayHtml();
   bind();
 }
@@ -794,15 +1039,26 @@ function bind() {
   app.querySelector("[data-hint]")?.addEventListener("click", showHint);
   app.querySelector("[data-undo]")?.addEventListener("click", undo);
   app.querySelector("[data-sound]")?.addEventListener("click", () => {
+    unlockAudio();
     progress.sound = progress.sound === false;
     setSoundEnabled(progress.sound !== false);
     persist();
     render();
   });
+  app.querySelector("[data-music]")?.addEventListener("click", () => {
+    unlockAudio();
+    progress.music = progress.music === false;
+    setMusicEnabled(progress.music !== false);
+    persist();
+    render();
+  });
+  bindFlagControls();
   app.querySelectorAll("[data-promo]").forEach((el) => {
     el.addEventListener("click", () => choosePromotion(el.getAttribute("data-promo")));
   });
 }
+
+document.addEventListener("pointerdown", () => unlockAudio(), { once: true });
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {

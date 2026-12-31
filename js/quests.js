@@ -1,5 +1,7 @@
 /** Quests and badges for Little Queens. Progress stays on the device. */
 
+import { countriesIn } from "./countries.js";
+
 export const PIECE_LESSONS = ["pawn", "rook", "bishop", "knight", "queen", "king"];
 
 export const QUESTS = [
@@ -59,6 +61,27 @@ export const QUESTS = [
     goal: 1,
     progress: (p) => p.beginnerGames || 0,
   },
+  {
+    id: "flag-quiz",
+    title: "Flag quiz",
+    blurb: "Finish a flag quiz.",
+    goal: 1,
+    progress: (p) => p.flagQuizzes || 0,
+  },
+  {
+    id: "flags-ten",
+    title: "Ten flags",
+    blurb: "Learn 10 flags.",
+    goal: 10,
+    progress: (p) => Object.keys(p.flagsLearned || {}).length,
+  },
+  {
+    id: "memory-win",
+    title: "Memory match",
+    blurb: "Win a flag memory game.",
+    goal: 1,
+    progress: (p) => p.memoryWins || 0,
+  },
 ];
 
 export const BADGES = [
@@ -82,6 +105,20 @@ export const BADGES = [
   { id: "queenCatch", icon: "👸", label: "Queen catcher", how: "Capture a queen.", need: { type: "capturedQueen" } },
   { id: "friend", icon: "🧸", label: "Two players", how: "Finish a two-player game.", need: { type: "hotseat", count: 1 } },
   { id: "school", icon: "📚", label: "Piece scholar", how: "Learn all six pieces.", need: { type: "allPieces" } },
+  { id: "flagQuiz", icon: "🚩", label: "Flag finder", how: "Finish a flag quiz.", need: { type: "flagQuizzes", count: 1 } },
+  { id: "flagReverse", icon: "🔎", label: "Name matcher", how: "Finish a country-to-flag quiz.", need: { type: "flagReverse", count: 1 } },
+  { id: "flags10", icon: "🗺️", label: "Ten flags", how: "Learn 10 flags.", need: { type: "flagsLearned", count: 10 } },
+  { id: "flags25", icon: "🌍", label: "Flag collector", how: "Learn 25 flags.", need: { type: "flagsLearned", count: 25 } },
+  { id: "africa", icon: "🦁", label: "Africa explorer", how: "Learn every Africa flag.", need: { type: "continent", name: "Africa" } },
+  { id: "asia", icon: "🐼", label: "Asia explorer", how: "Learn every Asia flag.", need: { type: "continent", name: "Asia" } },
+  { id: "europe", icon: "🏰", label: "Europe explorer", how: "Learn every Europe flag.", need: { type: "continent", name: "Europe" } },
+  { id: "northAmerica", icon: "🦅", label: "North America explorer", how: "Learn every North America flag.", need: { type: "continent", name: "North America" } },
+  { id: "southAmerica", icon: "🦜", label: "South America explorer", how: "Learn every South America flag.", need: { type: "continent", name: "South America" } },
+  { id: "oceania", icon: "🐚", label: "Oceania explorer", how: "Learn every Oceania flag.", need: { type: "continent", name: "Oceania" } },
+  { id: "memory1", icon: "🃏", label: "Memory match", how: "Win a flag memory game.", need: { type: "memoryWins", count: 1 } },
+  { id: "memory5", icon: "🧠", label: "Memory star", how: "Win 5 flag memory games.", need: { type: "memoryWins", count: 5 } },
+  { id: "trivia1", icon: "💡", label: "Flag trivia", how: "Finish a flag trivia round.", need: { type: "triviaRounds", count: 1 } },
+  { id: "streak5", icon: "✨", label: "Five in a row", how: "Get 5 right in a row in one flag game.", need: { type: "flagStreak", count: 5 } },
 ];
 
 export function questProgress(quest, progress) {
@@ -103,6 +140,16 @@ export function badgeEarned(badge, progress, puzzleCount = 15) {
   if (need.type === "capturedQueen") return Boolean(progress.capturedQueen);
   if (need.type === "hotseat") return (progress.hotseat || 0) >= need.count;
   if (need.type === "allPieces") return PIECE_LESSONS.every((id) => progress.lessons?.[id]);
+  if (need.type === "flagQuizzes") return (progress.flagQuizzes || 0) >= need.count;
+  if (need.type === "flagReverse") return (progress.flagReverse || 0) >= need.count;
+  if (need.type === "flagsLearned") return Object.keys(progress.flagsLearned || {}).length >= need.count;
+  if (need.type === "continent") {
+    const list = countriesIn(need.name);
+    return list.length > 0 && list.every((country) => progress.flagsLearned?.[country.code]);
+  }
+  if (need.type === "memoryWins") return (progress.memoryWins || 0) >= need.count;
+  if (need.type === "triviaRounds") return (progress.triviaRounds || 0) >= need.count;
+  if (need.type === "flagStreak") return (progress.bestFlagStreak || 0) >= need.count;
   return false;
 }
 
