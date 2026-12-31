@@ -433,6 +433,69 @@ button, .btn {
 }
 .quest-count { margin-top: 4px; font-weight: 800; color: var(--ink-soft); }
 
+.flag-img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+  box-shadow: 0 4px 10px rgba(92, 45, 74, 0.12);
+  background: #fff;
+}
+.flag-hero {
+  width: min(100%, 280px);
+  margin: 12px auto;
+}
+.flag-choices, .memory-grid, .flag-grid {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.flag-choices { grid-template-columns: 1fr; }
+.flag-choice, .memory-card {
+  min-height: 72px;
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  padding: 10px;
+}
+.memory-grid { grid-template-columns: repeat(2, 1fr); }
+.memory-card {
+  min-height: 108px;
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+}
+.memory-card strong { font-size: 1rem; line-height: 1.2; }
+.memory-card .flag-img { max-height: 72px; object-fit: contain; }
+.flag-grid { grid-template-columns: repeat(3, 1fr); }
+.flag-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 8px;
+  text-align: center;
+  box-shadow: var(--shadow);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.flag-card.locked { opacity: 0.55; }
+.flag-locked {
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: #f3dce4;
+  border-radius: 10px;
+  font-size: 1.4rem;
+}
+@media (min-width: 800px) {
+  .flag-choices { grid-template-columns: 1fr 1fr 1fr; }
+  .memory-grid { grid-template-columns: repeat(4, 1fr); }
+  .flag-grid { grid-template-columns: repeat(6, 1fr); }
+}
+
 .footer-note {
   margin-top: 16px;
   text-align: center;

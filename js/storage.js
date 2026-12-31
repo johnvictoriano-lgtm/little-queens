@@ -13,6 +13,13 @@ const DEFAULT = {
   capturedQueen: false,
   savedGame: null,
   sound: true,
+  music: true,
+  flagsLearned: {},
+  flagQuizzes: 0,
+  flagReverse: 0,
+  memoryWins: 0,
+  triviaRounds: 0,
+  bestFlagStreak: 0,
 };
 
 export function loadProgress() {
@@ -26,6 +33,7 @@ export function loadProgress() {
       lessons: { ...(data.lessons || {}) },
       puzzles: { ...(data.puzzles || {}) },
       badges: { ...(data.badges || {}) },
+      flagsLearned: { ...(data.flagsLearned || {}) },
       savedGame: data.savedGame || null,
     };
   } catch {

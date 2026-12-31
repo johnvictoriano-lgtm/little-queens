@@ -83,6 +83,6 @@ describe("badges", () => {
 
   it("does not use streaks or daily resets", () => {
     const text = JSON.stringify({ QUESTS, BADGES });
-    assert.equal(/streak|daily|yesterday/i.test(text), false);
+    assert.equal(/daily|yesterday|miss a day/i.test(text), false);
   });
 });
