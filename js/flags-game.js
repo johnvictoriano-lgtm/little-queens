@@ -156,3 +156,31 @@ export function continentLearned(progress, continent) {
   const list = countriesIn(continent);
   return list.length > 0 && list.every((country) => progress.flagsLearned?.[country.code]);
 }
+
+export function flagChoiceIsCorrect(question, choice) {
+  if (!question || !choice) return false;
+  if (question.kind === "flag-to-name" || question.kind === "name-to-flag") {
+    return choice.code === question.answer.code;
+  }
+  return Boolean(choice.correct);
+}
+
+export function correctFlagLabel(question) {
+  if (!question) return "";
+  if (question.kind === "continent" || question.kind === "capital" || question.kind === "look") {
+    return question.choices.find((choice) => choice.correct)?.label || question.answer.name;
+  }
+  return question.answer.name;
+}
+
+export function flagFeedbackMessage(outcome, question, cheerLine = "You did it!") {
+  if (outcome === "correct") {
+    return `${cheerLine} ${question?.fact || "That is right!"}`.trim();
+  }
+  const label = correctFlagLabel(question);
+  if (outcome === "timeout") {
+    return `Nice try! Time is up. The answer is ${label}.`;
+  }
+  const fact = question?.fact ? ` ${question.fact}` : "";
+  return `Nice try! The answer is ${label}.${fact}`.trim();
+}

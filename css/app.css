@@ -466,6 +466,15 @@ button, .btn {
   font-weight: 800;
   padding: 10px;
 }
+.flag-choice:disabled { opacity: 1; }
+.flag-choice.correct {
+  background: #e5f6ea;
+  box-shadow: 0 0 0 4px #5aa87a, var(--shadow);
+}
+.flag-choice.picked-wrong {
+  background: #fdecef;
+  box-shadow: 0 0 0 4px #e8899e, var(--shadow);
+}
 .memory-grid { grid-template-columns: repeat(2, 1fr); }
 .memory-card {
   min-height: 108px;
@@ -555,6 +564,13 @@ button, .btn {
   margin: 10px 0;
 }
 .timer-wrap .queen-motion, .timer-wrap img { width: 64px; }
+.timer-wrap.feedback {
+  grid-template-columns: 128px;
+  justify-content: center;
+  margin: 12px 0 4px;
+}
+.timer-wrap.feedback .queen-motion,
+.timer-wrap.feedback img { width: 128px; }
 .timer-bar {
   height: 14px;
   background: #f3dce4;

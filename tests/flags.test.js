@@ -16,6 +16,8 @@ import {
   timerExpired,
   timerProgress,
   poolForLevel,
+  flagChoiceIsCorrect,
+  flagFeedbackMessage,
 } from "../js/flags-game.js";
 import { badgeEarned, BADGES } from "../js/quests.js";
 import { existsSync } from "node:fs";
@@ -130,5 +132,34 @@ describe("flag difficulty and timer", () => {
     assert.equal(timerExpired(start, 20, start + 20_000), true);
     assert.equal(timerExpired(start, 0, start + 60_000), false);
     assert.ok(timerProgress(start, 10, start + 5_000) < 0.6);
+  });
+});
+
+describe("flag feedback messages", () => {
+  it("celebrates a correct answer without nice-try wording", () => {
+    const round = makeQuizRound({ level: "easy", random: () => 0.2 });
+    const message = flagFeedbackMessage("correct", round, "You did it!");
+    assert.match(message, /You did it!/);
+    assert.doesNotMatch(message, /nice try/i);
+    assert.equal(flagChoiceIsCorrect(round, round.choices.find((choice) => choice.code === round.answer.code)), true);
+  });
+
+  it("uses nice-try wording only after a wrong answer or a time-out", () => {
+    const quiz = makeQuizRound({ level: "easy", random: () => 0.35 });
+    const wrong = flagFeedbackMessage("wrong", quiz);
+    const timeout = flagFeedbackMessage("timeout", quiz);
+    assert.match(wrong, /^Nice try!/);
+    assert.equal(wrong.includes(quiz.answer.name), true);
+    assert.match(timeout, /^Nice try!/);
+    assert.match(timeout, /Time is up/);
+    assert.equal(timeout.includes(quiz.answer.name), true);
+    assert.doesNotMatch(flagFeedbackMessage("correct", quiz, "Great job!"), /nice try/i);
+  });
+
+  it("names the trivia answer on a miss", () => {
+    const round = makeTriviaRound({ level: "easy", random: () => 0.1 });
+    const label = round.choices.find((choice) => choice.correct).label;
+    assert.equal(flagFeedbackMessage("wrong", round).includes(label), true);
+    assert.equal(flagFeedbackMessage("timeout", round).includes(label), true);
   });
 });
