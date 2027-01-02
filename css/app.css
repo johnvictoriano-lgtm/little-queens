@@ -249,7 +249,49 @@ button, .btn {
 .board-wrap {
   width: min(100%, 560px);
   margin: 0 auto;
+  position: relative;
 }
+.coach-arrow {
+  position: absolute;
+  inset: 6px;
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
+  pointer-events: none;
+  z-index: 2;
+}
+.sq.coach-mark { box-shadow: inset 0 0 0 4px #e8899e; }
+.coach-speech {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+.coach-speech .queen-motion, .coach-speech img { width: 72px; }
+.coach-panel { margin-top: 12px; }
+.coach-toggle-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.material-bar {
+  height: 14px;
+  background: #f3dce4;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 10px;
+}
+.material-bar span {
+  display: block;
+  height: 100%;
+  background: #7dbe8a;
+}
+.opening-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  font-weight: 800;
+}
+.opening-list .done { color: #3d8a58; }
+.mini-board { width: min(100%, 280px); margin-top: 10px; }
 
 .board {
   display: grid;

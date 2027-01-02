@@ -82,6 +82,20 @@ export const QUESTS = [
     goal: 1,
     progress: (p) => p.memoryWins || 0,
   },
+  {
+    id: "strategy-lesson",
+    title: "Strategy star",
+    blurb: "Finish a strategy lesson.",
+    goal: 1,
+    progress: (p) => Object.keys(p.strategyLessons || {}).length,
+  },
+  {
+    id: "coach-game",
+    title: "Coach game",
+    blurb: "Finish a game with Coach Mode.",
+    goal: 1,
+    progress: (p) => p.coachGames || 0,
+  },
 ];
 
 export const BADGES = [
@@ -123,6 +137,12 @@ export const BADGES = [
   { id: "flagMedium", icon: "🌼", label: "Medium flags", how: "Finish a flag game on Medium.", need: { type: "flagLevel", level: "medium" } },
   { id: "flagHard", icon: "🔥", label: "Hard flags", how: "Finish a flag game on Hard.", need: { type: "flagLevel", level: "hard" } },
   { id: "flagQueen", icon: "👑", label: "Queen level", how: "Finish a flag game on Queen level.", need: { type: "flagLevel", level: "queen" } },
+  { id: "fork1", icon: "🍴", label: "First fork", how: "Make a fork in a coach game.", need: { type: "forks", count: 1 } },
+  { id: "castleEarly", icon: "🏰", label: "Safe king", how: "Castle in the opening.", need: { type: "castledEarly", count: 1 } },
+  { id: "material1", icon: "💎", label: "Won material", how: "Win a piece with a good capture.", need: { type: "materialWins", count: 1 } },
+  { id: "hintFound", icon: "💡", label: "Hint helper", how: "Use a hint and find the move.", need: { type: "hintFound", count: 1 } },
+  { id: "strategy1", icon: "📘", label: "Strategy star", how: "Finish a strategy lesson.", need: { type: "strategyLessons", count: 1 } },
+  { id: "strategyAll", icon: "🌟", label: "Strategy queen", how: "Finish every strategy lesson.", need: { type: "strategyLessons", count: "all" } },
 ];
 
 export function questProgress(quest, progress) {
@@ -155,6 +175,15 @@ export function badgeEarned(badge, progress, puzzleCount = 15) {
   if (need.type === "triviaRounds") return (progress.triviaRounds || 0) >= need.count;
   if (need.type === "flagStreak") return (progress.bestFlagStreak || 0) >= need.count;
   if (need.type === "flagLevel") return Boolean(progress.flagLevels?.[need.level]);
+  if (need.type === "forks") return (progress.forks || 0) >= need.count;
+  if (need.type === "castledEarly") return (progress.castledEarly || 0) >= need.count;
+  if (need.type === "materialWins") return (progress.materialWins || 0) >= need.count;
+  if (need.type === "hintFound") return (progress.hintFound || 0) >= need.count;
+  if (need.type === "strategyLessons") {
+    const done = Object.keys(progress.strategyLessons || {}).length;
+    const target = need.count === "all" ? 9 : need.count;
+    return done >= target;
+  }
   return false;
 }
 
