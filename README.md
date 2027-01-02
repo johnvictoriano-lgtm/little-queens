@@ -13,7 +13,7 @@ Open the site, then choose:
 - **1v1 vs Beginner** — a full game from the starting position against Pip, a friendly beginner. The game continues until checkmate or a draw. An unfinished game can be resumed.
 - **Play** — also includes clever and brave computer levels, plus two-player pass-and-play on one device.
 - **Quests and badges** — kid-friendly goals with visible progress, and a badge collection that shows how to earn each badge.
-- **World Flags** — quizzes, memory match, and trivia for flags of 195 countries, with a collection of flags learned.
+- **World Flags** — quizzes, memory match, and trivia for flags of 195 countries, with Easy, Medium, Hard, and Queen levels, an optional answer timer, and a collection of flags learned.
 
 Tap a piece to see its legal moves. **Hint** and **Undo** are on every board. Sound effects and background music can be turned on or off separately. Stars, quests, badges, and flag progress are saved only on the device.
 
@@ -58,10 +58,10 @@ Little Queens has no ads, no accounts, no analytics, and no tracking. It does no
 ## Licenses
 
 - App code, chess rules engine, lessons, puzzles, piece drawings, and icons: original work for this project.
-- Queen mascot illustration: supplied for this app, then background-removed, cropped, and compressed for local use.
+- Queen mascot illustrations, including cheering, thinking, and encouraging poses: supplied for this app, then background-removed, cropped, and compressed for local use.
 - **Fredoka** font: SIL Open Font License 1.1. See `assets/fonts/OFL-Fredoka.txt`.
 - **Nunito** font: SIL Open Font License 1.1. See `assets/fonts/OFL-Nunito.txt`.
 - Flag images: [flag-icons](https://github.com/lipis/flag-icons) by Panayiotis Lipiridis, MIT License. See `assets/licenses/flag-icons-MIT.txt`. The set used here is the 193 United Nations member countries plus the Holy See and Palestine.
-- Sound effects and background music: original tones made with the Web Audio API in this app.
+- Sound effects and background music: original tones made with the Web Audio API in this app. Menu music and game music are different loops.
 
 No third-party chess library is used. All art, fonts, flags, and code are bundled in this repository. The app does not load files from a CDN.

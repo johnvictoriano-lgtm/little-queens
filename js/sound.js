@@ -3,6 +3,7 @@ let enabled = true;
 let musicOn = true;
 let musicTimer = null;
 let musicStep = 0;
+let musicMood = "menu";
 let unlocked = false;
 
 function audio() {
@@ -57,32 +58,57 @@ function tone(freq, duration, type = "sine", gain = 0.05, delay = 0) {
   osc.stop(t + duration + 0.02);
 }
 
-const MELODY = [392, 440, 494, 523, 494, 440, 392, 330, 349, 392, 440, 392];
+const MENU_MELODY = [523, 659, 784, 880, 784, 659, 587, 740, 880, 988, 880, 740];
+const GAME_MELODY = [392, 523, 659, 784, 880, 784, 659, 523, 587, 740, 880, 1046];
+const MENU_BASS = [131, 165, 196, 165, 147, 175, 196, 220];
+const GAME_BASS = [98, 123, 147, 165, 175, 147, 123, 110];
+
+export function setMusicMood(mood) {
+  const next = mood === "game" ? "game" : "menu";
+  if (next === musicMood) return;
+  musicMood = next;
+  if (musicTimer) {
+    stopMusic();
+    startMusic();
+  }
+}
+
+function playToneAt(freq, duration, type, gain, when) {
+  const ac = audio();
+  if (!ac) return;
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, when);
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(gain, when + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + duration);
+  osc.connect(g);
+  g.connect(ac.destination);
+  osc.start(when);
+  osc.stop(when + duration + 0.02);
+}
 
 function playMusicNote() {
   if (!musicOn || !unlocked) return;
   const ac = audio();
   if (!ac) return;
-  const freq = MELODY[musicStep % MELODY.length];
-  musicStep += 1;
+  const melody = musicMood === "game" ? GAME_MELODY : MENU_MELODY;
+  const bass = musicMood === "game" ? GAME_BASS : MENU_BASS;
+  const freq = melody[musicStep % melody.length];
   const t = ac.currentTime;
-  const osc = ac.createOscillator();
-  const g = ac.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(freq, t);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.018, t + 0.04);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-  osc.connect(g);
-  g.connect(ac.destination);
-  osc.start(t);
-  osc.stop(t + 0.58);
+  const game = musicMood === "game";
+  playToneAt(freq, game ? 0.2 : 0.26, "triangle", game ? 0.034 : 0.028, t);
+  playToneAt(freq * 1.5, game ? 0.14 : 0.18, "sine", 0.012, t);
+  if (musicStep % 2 === 0) playToneAt(bass[Math.floor(musicStep / 2) % bass.length], 0.32, "sine", 0.022, t);
+  if (game && musicStep % 2 === 0) playToneAt(110, 0.07, "sine", 0.028, t);
+  musicStep += 1;
 }
 
 export function startMusic() {
   if (!musicOn || musicTimer) return;
   playMusicNote();
-  musicTimer = setInterval(playMusicNote, 620);
+  musicTimer = setInterval(playMusicNote, musicMood === "game" ? 220 : 300);
 }
 
 export function stopMusic() {
@@ -140,5 +166,8 @@ export const sounds = {
     tone(659, 0.1, "sine", 0.04);
     tone(784, 0.1, "sine", 0.04, 0.08);
     tone(988, 0.18, "sine", 0.04, 0.16);
+  },
+  tick() {
+    tone(880, 0.05, "triangle", 0.025);
   },
 };

@@ -10,6 +10,14 @@ import {
   markFlagLearned,
   learnedCount,
   continentLearned,
+  LEVELS,
+  choiceCount,
+  timerSeconds,
+  timerExpired,
+  timerProgress,
+  poolForLevel,
+  flagChoiceIsCorrect,
+  flagFeedbackMessage,
 } from "../js/flags-game.js";
 import { badgeEarned, BADGES } from "../js/quests.js";
 import { existsSync } from "node:fs";
@@ -92,5 +100,66 @@ describe("flag badges", () => {
       assert.equal(badgeEarned(BADGES.find((badge) => badge.id === id), progress), true);
     }
     assert.equal(badgeEarned(BADGES.find((badge) => badge.id === "flags25"), progress), false);
+  });
+
+  it("awards a badge for each finished flag level", () => {
+    const progress = { flagLevels: { easy: true, queen: true } };
+    assert.equal(badgeEarned(BADGES.find((badge) => badge.id === "flagEasy"), progress), true);
+    assert.equal(badgeEarned(BADGES.find((badge) => badge.id === "flagQueen"), progress), true);
+    assert.equal(badgeEarned(BADGES.find((badge) => badge.id === "flagHard"), progress), false);
+  });
+});
+
+describe("flag difficulty and timer", () => {
+  it("changes choices, timer, and memory size by level", () => {
+    assert.equal(choiceCount("easy"), 3);
+    assert.equal(choiceCount("hard"), 4);
+    assert.ok(timerSeconds("easy") > timerSeconds("queen"));
+    assert.equal(timerSeconds("easy", false), 0);
+    assert.equal(LEVELS.easy.pairs, 4);
+    assert.ok(LEVELS.hard.pairs > LEVELS.easy.pairs);
+    assert.ok(poolForLevel("easy").length < poolForLevel("queen").length);
+  });
+
+  it("builds hard quizzes with four choices", () => {
+    const round = makeQuizRound({ level: "hard", random: () => 0.25 });
+    assert.equal(round.choices.length, 4);
+  });
+
+  it("expires only after the level time", () => {
+    const start = 1_000_000;
+    assert.equal(timerExpired(start, 20, start + 19_000), false);
+    assert.equal(timerExpired(start, 20, start + 20_000), true);
+    assert.equal(timerExpired(start, 0, start + 60_000), false);
+    assert.ok(timerProgress(start, 10, start + 5_000) < 0.6);
+  });
+});
+
+describe("flag feedback messages", () => {
+  it("celebrates a correct answer without nice-try wording", () => {
+    const round = makeQuizRound({ level: "easy", random: () => 0.2 });
+    const message = flagFeedbackMessage("correct", round, "You did it!");
+    assert.match(message, /You did it!/);
+    assert.doesNotMatch(message, /nice try/i);
+    assert.equal(flagChoiceIsCorrect(round, round.choices.find((choice) => choice.code === round.answer.code)), true);
+  });
+
+  it("uses nice-try wording only after a wrong answer or a time-out", () => {
+    const quiz = makeQuizRound({ level: "easy", random: () => 0.35 });
+    const wrong = flagFeedbackMessage("wrong", quiz);
+    const timeout = flagFeedbackMessage("timeout", quiz);
+    assert.match(wrong, /^Nice try!/);
+    assert.equal(wrong.includes(quiz.answer.name), true);
+    assert.match(timeout, /^Nice try!/);
+    assert.match(timeout, /Time is up/);
+    assert.equal(timeout.includes(quiz.answer.name), true);
+    assert.doesNotMatch(flagFeedbackMessage("correct", quiz, "Great job!"), /nice try/i);
+  });
+
+  it("names the trivia answer on a miss", () => {
+    const round = makeTriviaRound({ level: "easy", random: () => 0.1 });
+    const label = round.choices.find((choice) => choice.correct).label;
+    assert.equal(flagFeedbackMessage("wrong", round).includes(label), true);
+    assert.equal(flagFeedbackMessage("timeout", round).includes(label), true);
   });
 });

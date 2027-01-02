@@ -130,7 +130,7 @@ button, .btn {
   margin-bottom: 16px;
 }
 
-.hero img { width: 168px; height: auto; }
+.hero .queen-motion, .hero img { width: 168px; height: auto; }
 
 .hero h2 {
   font-family: "Fredoka", sans-serif;
@@ -436,10 +436,14 @@ button, .btn {
 .flag-img {
   width: 100%;
   height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  object-position: center;
   display: block;
   border-radius: 10px;
   box-shadow: 0 4px 10px rgba(92, 45, 74, 0.12);
   background: #fff;
+  border: 2px solid #f0d7c4;
 }
 .flag-hero {
   width: min(100%, 280px);
@@ -462,6 +466,15 @@ button, .btn {
   font-weight: 800;
   padding: 10px;
 }
+.flag-choice:disabled { opacity: 1; }
+.flag-choice.correct {
+  background: #e5f6ea;
+  box-shadow: 0 0 0 4px #5aa87a, var(--shadow);
+}
+.flag-choice.picked-wrong {
+  background: #fdecef;
+  box-shadow: 0 0 0 4px #e8899e, var(--shadow);
+}
 .memory-grid { grid-template-columns: repeat(2, 1fr); }
 .memory-card {
   min-height: 108px;
@@ -470,7 +483,13 @@ button, .btn {
   font-size: 1.6rem;
 }
 .memory-card strong { font-size: 1rem; line-height: 1.2; }
-.memory-card .flag-img { max-height: 72px; object-fit: contain; }
+.memory-card .flag-img {
+  width: auto;
+  max-width: 100%;
+  height: 72px;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+}
 .flag-grid { grid-template-columns: repeat(3, 1fr); }
 .flag-card {
   background: #fff;
@@ -503,6 +522,75 @@ button, .btn {
   font-size: 0.9rem;
 }
 
+.queen-motion {
+  display: inline-block;
+  width: 100%;
+  transform-origin: 50% 80%;
+}
+.queen-mascot {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.queen-idle { animation: queen-bob 2.8s ease-in-out infinite; }
+.queen-welcome { animation: queen-welcome 1.2s ease, queen-bob 2.8s ease-in-out 1.2s infinite; }
+.queen-bounce { animation: queen-bounce 0.7s ease; }
+.queen-swap { animation: queen-fade 0.35s ease; }
+@keyframes queen-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes queen-welcome {
+  0% { transform: translateY(10px) rotate(0deg) scale(0.96); }
+  28% { transform: translateY(-8px) rotate(-7deg) scale(1.03); }
+  52% { transform: translateY(0) rotate(6deg) scale(1); }
+  76% { transform: translateY(-4px) rotate(-3deg) scale(1.01); }
+  100% { transform: translateY(0) rotate(0deg) scale(1); }
+}
+@keyframes queen-bounce {
+  0% { transform: translateY(8px) scale(0.96); }
+  60% { transform: translateY(-8px) scale(1.03); }
+  100% { transform: translateY(0) scale(1); }
+}
+@keyframes queen-fade {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+.timer-wrap {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0;
+}
+.timer-wrap .queen-motion, .timer-wrap img { width: 64px; }
+.timer-wrap.feedback {
+  grid-template-columns: 128px;
+  justify-content: center;
+  margin: 12px 0 4px;
+}
+.timer-wrap.feedback .queen-motion,
+.timer-wrap.feedback img { width: 128px; }
+.timer-bar {
+  height: 14px;
+  background: #f3dce4;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.timer-bar span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #e0b14a;
+  transform-origin: left center;
+  transition: transform 0.25s linear;
+}
+.timer-bar.soon span { background: #e8899e; }
+@media (prefers-reduced-motion: reduce) {
+  .queen-idle, .queen-welcome, .queen-bounce, .queen-swap { animation: none; }
+  .timer-bar span { transition: none; }
+}
+
 .hidden { display: none !important; }
 
 @media (min-width: 800px) {
@@ -512,14 +600,15 @@ button, .btn {
     align-items: start;
   }
   .hero { grid-template-columns: 220px 1fr; }
-  .hero img { width: 220px; }
+  .hero .queen-motion, .hero img { width: 220px; }
   .stickers { grid-template-columns: repeat(4, 1fr); }
 }
 
 @media (max-width: 420px) {
   html, body { font-size: 17px; }
-  .hero { grid-template-columns: 148px 1fr; }
-  .hero img { width: 148px; }
+  .hero { grid-template-columns: 132px 1fr; }
+  .hero .queen-motion, .hero img { width: 132px; }
+  .hero h2 { font-size: 1.35rem; }
   .brand h1 { font-size: 1.15rem; }
   .hero p, .lead, .speech, .hint-text, .card-btn span { font-size: 1rem; }
   .sticker-btn, .sound-btn { padding: 0; min-width: var(--tap); font-size: 1.2rem; }

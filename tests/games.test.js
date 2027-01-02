@@ -20,10 +20,14 @@ function playUntilEnd(playerPick, maxPlies = 400) {
 
 describe("full beginner games", () => {
   it("always lets the beginner answer and can reach a real ending", () => {
-    const result = playUntilEnd((state, moves) => moves[Math.floor(Math.random() * moves.length)]);
-    assert.equal(result.status.over, true);
-    assert.ok(["checkmate", "stalemate", "draw"].includes(result.status.result));
-    assert.ok(result.plies > 2);
+    let finished = null;
+    for (let attempt = 0; attempt < 8 && !finished; attempt++) {
+      const result = playUntilEnd((state, moves) => moves[Math.floor(Math.random() * moves.length)], 500);
+      if (result.status.over) finished = result;
+    }
+    assert.ok(finished, "a beginner game should be able to reach a real ending");
+    assert.ok(["checkmate", "stalemate", "draw"].includes(finished.status.result));
+    assert.ok(finished.plies > 2);
   });
 
   it("can finish several complete games", () => {

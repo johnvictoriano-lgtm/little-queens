@@ -119,6 +119,10 @@ export const BADGES = [
   { id: "memory5", icon: "🧠", label: "Memory star", how: "Win 5 flag memory games.", need: { type: "memoryWins", count: 5 } },
   { id: "trivia1", icon: "💡", label: "Flag trivia", how: "Finish a flag trivia round.", need: { type: "triviaRounds", count: 1 } },
   { id: "streak5", icon: "✨", label: "Five in a row", how: "Get 5 right in a row in one flag game.", need: { type: "flagStreak", count: 5 } },
+  { id: "flagEasy", icon: "🌱", label: "Easy flags", how: "Finish a flag game on Easy.", need: { type: "flagLevel", level: "easy" } },
+  { id: "flagMedium", icon: "🌼", label: "Medium flags", how: "Finish a flag game on Medium.", need: { type: "flagLevel", level: "medium" } },
+  { id: "flagHard", icon: "🔥", label: "Hard flags", how: "Finish a flag game on Hard.", need: { type: "flagLevel", level: "hard" } },
+  { id: "flagQueen", icon: "👑", label: "Queen level", how: "Finish a flag game on Queen level.", need: { type: "flagLevel", level: "queen" } },
 ];
 
 export function questProgress(quest, progress) {
@@ -150,6 +154,7 @@ export function badgeEarned(badge, progress, puzzleCount = 15) {
   if (need.type === "memoryWins") return (progress.memoryWins || 0) >= need.count;
   if (need.type === "triviaRounds") return (progress.triviaRounds || 0) >= need.count;
   if (need.type === "flagStreak") return (progress.bestFlagStreak || 0) >= need.count;
+  if (need.type === "flagLevel") return Boolean(progress.flagLevels?.[need.level]);
   return false;
 }
 

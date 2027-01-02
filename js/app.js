@@ -26,7 +26,7 @@ import {
 } from "./quests.js";
 import { pieceSvg, PIECE_NAMES } from "./pieces.js";
 import { loadProgress, saveProgress } from "./storage.js";
-import { sounds, setSoundEnabled, setMusicEnabled, unlockAudio } from "./sound.js";
+import { sounds, setSoundEnabled, setMusicEnabled, setMusicMood, unlockAudio } from "./sound.js";
 import { COUNTRIES, CONTINENTS, flagSrc } from "./countries.js";
 import {
   makeQuizRound,
@@ -35,6 +35,11 @@ import {
   cardsMatch,
   markFlagLearned,
   learnedCount,
+  LEVELS,
+  timerSeconds,
+  timerProgress,
+  flagChoiceIsCorrect,
+  flagFeedbackMessage,
 } from "./flags-game.js";
 
 const CHEERS = ["Nice!", "You did it!", "Sparkly move!", "Great job!", "Yes!"];
@@ -73,6 +78,9 @@ const ui = {
   cpuTimer: null,
   opponentName: "Pip",
   flag: null,
+  queenMood: "idle",
+  flagPick: null,
+  timerHandle: null,
 };
 
 function cheer() {
@@ -158,6 +166,8 @@ function loadFen(fen) {
 function go(screen) {
   if (ui.screen === "game") saveUnfinishedGame();
   stopComputer();
+  stopFlagTimer();
+  setMusicMood(screen === "game" || screen === "flag-play" ? "game" : "menu");
   ui.screen = screen;
   ui.overlay = null;
   ui.celebration = null;
@@ -612,7 +622,7 @@ function overlayHtml() {
   if (ui.celebration?.length) {
     const badge = ui.celebration[0];
     return `<div class="overlay"><div class="dialog">
-      <img src="./assets/queen.webp" alt="" width="120" />
+      ${queenHtml("cheer", "queen-bounce")}
       <div class="badge-burst">${badge.icon}</div>
       <h3>New badge!</h3>
       <p>${badge.label}</p>
@@ -625,7 +635,7 @@ function overlayHtml() {
   if (!ui.overlay) return "";
   const again = ui.overlay.action === "again";
   return `<div class="overlay"><div class="dialog">
-    <img src="./assets/queen.webp" alt="" width="120" />
+    ${queenHtml(ui.overlay.title === "Good game!" ? "encourage" : "cheer", "queen-bounce")}
     <h3>${ui.overlay.title}</h3>
     <p>${ui.overlay.text}</p>
     <div class="dialog-actions">
@@ -638,10 +648,10 @@ function overlayHtml() {
 function homeScreen() {
   return `${topbar()}
     <section class="hero">
-      <img src="./assets/queen.webp" alt="Little Queen" />
+      ${queenHtml("idle", progress.seenHome ? "queen-welcome" : "queen-idle")}
       <div>
-        <h2>Hello, friend!</h2>
-        <p>Learn the pieces, solve tiny puzzles, and play a friendly game.</p>
+        <h2>${progress.seenHome ? "Welcome back, Little Queen!" : "Hello, friend!"}</h2>
+        <p>${progress.seenHome ? "I missed you. Ready to play?" : "Learn the pieces, solve tiny puzzles, and play a friendly game."}</p>
         <div class="star-pill">⭐ ${progress.stars} stars</div>
       </div>
     </section>
@@ -768,7 +778,84 @@ function badgesScreen() {
 }
 
 function flagImg(code, alt) {
-  return `<img class="flag-img" src="${flagSrc(code)}" alt="${alt}" />`;
+  return `<img class="flag-img" src="${flagSrc(code)}" alt="${alt}" width="640" height="480" />`;
+}
+
+function queenSrc(mood = ui.queenMood) {
+  if (mood === "cheer") return "./assets/queen-cheer.webp";
+  if (mood === "think") return "./assets/queen-think.webp";
+  if (mood === "encourage") return "./assets/queen-encourage.webp";
+  return "./assets/queen.webp";
+}
+
+function queenHtml(mood = ui.queenMood, motion = "queen-idle") {
+  return `<span class="queen-motion ${motion}"><img class="queen-mascot queen-swap" src="${queenSrc(mood)}" alt="Little Queen" /></span>`;
+}
+
+function stopFlagTimer() {
+  if (ui.timerHandle) {
+    clearInterval(ui.timerHandle);
+    ui.timerHandle = null;
+  }
+}
+
+function startFlagTimer() {
+  stopFlagTimer();
+  const flag = ui.flag;
+  if (!flag || flag.mode === "memory" || !flag.question || flag.feedback) return;
+  const seconds = timerSeconds(flag.level, progress.flagTimer !== false);
+  flag.timerSeconds = seconds;
+  flag.timerStarted = Date.now();
+  if (!seconds) return;
+  ui.timerHandle = setInterval(() => {
+    if (!ui.flag?.question || ui.screen !== "flag-play") {
+      stopFlagTimer();
+      return;
+    }
+    const ratio = timerProgress(ui.flag.timerStarted, ui.flag.timerSeconds);
+    const bar = document.querySelector(".timer-bar span");
+    const wrap = document.querySelector(".timer-bar");
+    if (bar) bar.style.transform = `scaleX(${ratio})`;
+    if (wrap) wrap.classList.toggle("soon", ratio <= 0.28);
+    const tickSecond = Math.ceil(ratio * ui.flag.timerSeconds);
+    if (ratio <= 0.28 && ratio > 0 && ui.flag.lastTick !== tickSecond) {
+      ui.flag.lastTick = tickSecond;
+      sounds.tick();
+    }
+    if (ratio <= 0) {
+      stopFlagTimer();
+      timeUpFlag();
+    }
+  }, 250);
+}
+
+function timeUpFlag() {
+  const flag = ui.flag;
+  if (!flag?.question || flag.feedback) return;
+  flag.asked += 1;
+  flag.streak = 0;
+  flag.picked = null;
+  flag.feedback = "timeout";
+  sounds.gentle();
+  ui.queenMood = "encourage";
+  flag.message = flagFeedbackMessage("timeout", flag.question);
+  markFlagLearned(progress, flag.question.answer.code);
+  persist();
+  render();
+  window.setTimeout(() => advanceFlagQuestion(), 1800);
+}
+
+function advanceFlagQuestion() {
+  if (!ui.flag || ui.screen !== "flag-play") return;
+  if (ui.flag.asked >= ui.flag.total) finishFlagGame();
+  else {
+    ui.queenMood = "think";
+    ui.flag.feedback = null;
+    ui.flag.picked = null;
+    nextFlagQuestion();
+    render();
+    startFlagTimer();
+  }
 }
 
 function flagsMenuScreen() {
@@ -778,18 +865,30 @@ function flagsMenuScreen() {
       <h2>World Flags</h2>
       <p class="lead">Learn flags from around the world. You know ${learned} of ${COUNTRIES.length}.</p>
       <div class="menu" style="margin-top:12px">
-        <button class="choice featured" data-flag-start="quiz" data-level="easy"><strong>Flag quiz</strong><div>See a flag. Pick the country.</div></button>
-        <button class="choice" data-flag-start="reverse" data-level="easy"><strong>Find the flag</strong><div>See a country. Pick its flag.</div></button>
-        <button class="choice" data-flag-start="memory" data-level="easy"><strong>Memory match</strong><div>Match flags with country names.</div></button>
-        <button class="choice" data-flag-start="trivia" data-level="easy"><strong>Flag trivia</strong><div>Capitals, continents, and colors.</div></button>
+        <button class="choice featured" data-flag-pick="quiz"><strong>Flag quiz</strong><div>See a flag. Pick the country.</div></button>
+        <button class="choice" data-flag-pick="reverse"><strong>Find the flag</strong><div>See a country. Pick its flag.</div></button>
+        <button class="choice" data-flag-pick="memory"><strong>Memory match</strong><div>Match flags with country names.</div></button>
+        <button class="choice" data-flag-pick="trivia"><strong>Flag trivia</strong><div>Capitals, continents, and colors.</div></button>
         <button class="choice" data-go="flag-collection"><strong>My flag collection</strong><div>${learned} flags learned.</div></button>
       </div>
-      <p class="lead" style="margin-top:12px">Try a continent when easy feels comfy.</p>
-      <div class="grid-2" style="margin-top:8px">
-        ${CONTINENTS.map((name) => `<button class="choice" data-flag-start="quiz" data-level="continent" data-continent="${name}"><strong>${name}</strong><div>Flags from ${name}.</div></button>`).join("")}
-        <button class="choice" data-flag-start="quiz" data-level="world"><strong>Whole world</strong><div>Flags from every country.</div></button>
-      </div>
       <div class="controls" style="margin-top:14px"><button class="btn secondary" data-go="home">Home</button></div>
+    </section>`;
+}
+
+function flagLevelScreen() {
+  const mode = ui.flagPick || "quiz";
+  const titles = { quiz: "Flag quiz", reverse: "Find the flag", memory: "Memory match", trivia: "Flag trivia" };
+  return `${topbar()}
+    <section class="panel">
+      <h2>${titles[mode]}</h2>
+      <p class="lead">Pick a level. Easy has lots of time.</p>
+      <div class="menu" style="margin-top:12px">
+        ${Object.values(LEVELS).map((level) => `<button class="choice ${level.id === "easy" ? "featured" : ""}" data-flag-start="${mode}" data-level="${level.id}"><strong>${level.label}</strong><div>${level.blurb}</div></button>`).join("")}
+      </div>
+      <div class="controls" style="margin-top:12px">
+        <button class="btn secondary" data-timer-toggle>${progress.flagTimer === false ? "Timer off" : "Timer on"}</button>
+        <button class="btn secondary" data-go="flags">Back</button>
+      </div>
     </section>`;
 }
 
@@ -810,6 +909,9 @@ function flagCollectionScreen() {
 
 function startFlagGame(mode, level, continent = "World") {
   unlockAudio();
+  stopFlagTimer();
+  ui.queenMood = mode === "memory" ? "idle" : "think";
+  setMusicMood("game");
   ui.flag = {
     mode,
     level,
@@ -820,6 +922,8 @@ function startFlagGame(mode, level, continent = "World") {
     total: mode === "memory" ? 0 : 8,
     message: "You can do it!",
     question: null,
+    feedback: null,
+    picked: null,
     deck: [],
     open: [],
     matched: [],
@@ -833,6 +937,7 @@ function startFlagGame(mode, level, continent = "World") {
   }
   ui.screen = "flag-play";
   render();
+  startFlagTimer();
 }
 
 function nextFlagQuestion() {
@@ -852,9 +957,11 @@ function finishFlagGame() {
   if (flag.mode === "reverse") progress.flagReverse = (progress.flagReverse || 0) + 1;
   if (flag.mode === "trivia") progress.triviaRounds = (progress.triviaRounds || 0) + 1;
   if (flag.mode === "memory") progress.memoryWins = (progress.memoryWins || 0) + 1;
+  progress.flagLevels = { ...(progress.flagLevels || {}), [flag.level]: true };
   persist();
   celebrateNewBadges();
   sounds.win();
+  ui.queenMood = "cheer";
   ui.overlay = {
     title: "Great job!",
     text: flag.mode === "memory" ? "You found every pair!" : `You got ${flag.score} right. Want another round?`,
@@ -866,39 +973,34 @@ function finishFlagGame() {
 
 function answerFlag(index) {
   const flag = ui.flag;
-  if (!flag?.question || ui.overlay) return;
+  if (!flag?.question || flag.feedback || ui.overlay) return;
+  stopFlagTimer();
   const choice = flag.question.choices[index];
-  const correct = flag.question.kind === "flag-to-name" || flag.question.kind === "name-to-flag"
-    ? choice.code === flag.question.answer.code
-    : Boolean(choice.correct);
+  const correct = flagChoiceIsCorrect(flag.question, choice);
   flag.asked += 1;
+  flag.picked = index;
   if (correct) {
     flag.score += 1;
     flag.streak += 1;
+    flag.feedback = "correct";
     noteFlagStreak();
     markFlagLearned(progress, flag.question.answer.code);
     persist();
     celebrateNewBadges();
     sounds.correct();
-    flag.message = `${cheer()} ${flag.question.fact || "That is right!"}`;
+    ui.queenMood = "cheer";
+    flag.message = flagFeedbackMessage("correct", flag.question, cheer());
   } else {
     flag.streak = 0;
+    flag.feedback = "wrong";
     sounds.wrong();
-    const answer = flag.question.answer;
-    flag.message = `Almost! This is ${answer.name}. ${flag.question.fact || ""}`.trim();
-    markFlagLearned(progress, answer.code);
+    ui.queenMood = "encourage";
+    flag.message = flagFeedbackMessage("wrong", flag.question);
+    markFlagLearned(progress, flag.question.answer.code);
     persist();
   }
-  flag.question = null;
   render();
-  window.setTimeout(() => {
-    if (!ui.flag || ui.screen !== "flag-play") return;
-    if (ui.flag.asked >= ui.flag.total) finishFlagGame();
-    else {
-      nextFlagQuestion();
-      render();
-    }
-  }, 1100);
+  window.setTimeout(() => advanceFlagQuestion(), 1800);
 }
 
 function flipMemory(id) {
@@ -922,6 +1024,7 @@ function flipMemory(id) {
     persist();
     celebrateNewBadges();
     sounds.correct();
+    ui.queenMood = "cheer";
     flag.message = `${cheer()} ${a.name}!`;
     if (flag.matched.length === flag.deck.length) {
       render();
@@ -934,6 +1037,7 @@ function flipMemory(id) {
   flag.lock = true;
   flag.streak = 0;
   sounds.wrong();
+  ui.queenMood = "encourage";
   flag.message = "Try another pair.";
   render();
   window.setTimeout(() => {
@@ -952,7 +1056,7 @@ function flagPlayScreen() {
     return `${topbar()}
       <section class="panel">
         <h2>Memory match</h2>
-        <p class="speech">${flag.message}</p>
+        <div class="timer-wrap">${queenHtml(ui.queenMood, ui.queenMood === "idle" ? "queen-idle" : "queen-bounce")}<p class="speech">${flag.message}</p></div>
         <div class="memory-grid">
           ${flag.deck.map((card) => {
             const show = flag.open.includes(card.id) || flag.matched.includes(card.id);
@@ -964,26 +1068,47 @@ function flagPlayScreen() {
       </section>`;
   }
   const q = flag.question;
-  const showFlag = q && (flag.mode === "quiz" || q.kind === "look" || q.kind === "continent" || q.kind === "capital");
+  const feedback = Boolean(flag.feedback);
+  const questionNumber = Math.min(feedback ? flag.asked : flag.asked + 1, flag.total);
   return `${topbar()}
     <section class="panel">
       <h2>${flag.mode === "trivia" ? "Flag trivia" : flag.mode === "reverse" ? "Find the flag" : "Flag quiz"}</h2>
       <p class="speech">${flag.message}</p>
+      ${feedback
+        ? `<div class="timer-wrap feedback">${queenHtml(ui.queenMood, "queen-bounce")}</div>`
+        : q && progress.flagTimer !== false
+          ? `<div class="timer-wrap">${queenHtml("think")}<div class="timer-bar"><span></span></div></div>`
+          : `<div class="timer-wrap">${queenHtml(ui.queenMood)}<span></span></div>`}
       ${q && flag.mode !== "reverse" && q.kind !== "look" ? `<div class="flag-hero">${flagImg(q.answer.code, "Flag")}</div>` : ""}
       <div class="flag-choices">
         ${q ? q.choices.map((choice, index) => {
-          if (flag.mode === "reverse" || q.kind === "look") {
-            return `<button class="flag-choice" data-flag-answer="${index}">${flagImg(choice.code, choice.name || choice.label)}</button>`;
-          }
-          return `<button class="flag-choice" data-flag-answer="${index}">${choice.name || choice.label}</button>`;
-        }).join("") : `<p class="lead">Nice try. Next flag is coming.</p>`}
+          const right = feedback && flagChoiceIsCorrect(q, choice);
+          const pickedWrong = feedback && flag.picked === index && !right;
+          const state = `${right ? " correct" : ""}${pickedWrong ? " picked-wrong" : ""}`;
+          const face = flag.mode === "reverse" || q.kind === "look"
+            ? flagImg(choice.code, choice.name || choice.label)
+            : (choice.name || choice.label);
+          return `<button class="flag-choice${state}" data-flag-answer="${index}" ${feedback ? "disabled" : ""}>${face}</button>`;
+        }).join("") : ""}
       </div>
-      <p class="lead">Score: ${flag.score} · Question ${Math.min(flag.asked + (q ? 1 : 0), flag.total)} of ${flag.total}</p>
+      <p class="lead">Score: ${flag.score} · Question ${questionNumber} of ${flag.total}</p>
       <div class="controls" style="margin-top:14px"><button class="btn secondary" data-go="flags">Back</button></div>
     </section>`;
 }
 
 function bindFlagControls() {
+  app.querySelectorAll("[data-flag-pick]").forEach((el) => {
+    el.addEventListener("click", () => {
+      ui.flagPick = el.getAttribute("data-flag-pick");
+      ui.screen = "flag-level";
+      render();
+    });
+  });
+  app.querySelector("[data-timer-toggle]")?.addEventListener("click", () => {
+    progress.flagTimer = progress.flagTimer === false;
+    persist();
+    render();
+  });
   app.querySelectorAll("[data-flag-start]").forEach((el) => {
     el.addEventListener("click", () => startFlagGame(el.getAttribute("data-flag-start"), el.getAttribute("data-level") || "easy", el.getAttribute("data-continent") || "World"));
   });
@@ -1007,10 +1132,15 @@ function render() {
   else if (ui.screen === "badges" || ui.screen === "stickers") html = badgesScreen();
   else if (ui.screen === "game") html = playSurface(gameTitle(), "play");
   else if (ui.screen === "flags") html = flagsMenuScreen();
+  else if (ui.screen === "flag-level") html = flagLevelScreen();
   else if (ui.screen === "flag-collection") html = flagCollectionScreen();
   else if (ui.screen === "flag-play") html = flagPlayScreen();
   app.innerHTML = html + overlayHtml();
   bind();
+  if (ui.screen === "flag-play" && ui.flag?.question && !ui.flag.feedback && ui.flag.timerStarted) {
+    const bar = document.querySelector(".timer-bar span");
+    if (bar) bar.style.transform = `scaleX(${timerProgress(ui.flag.timerStarted, ui.flag.timerSeconds)})`;
+  }
 }
 
 function bind() {
@@ -1067,3 +1197,7 @@ if ("serviceWorker" in navigator) {
 }
 
 render();
+if (!progress.seenHome) {
+  progress.seenHome = true;
+  saveProgress(progress);
+}
