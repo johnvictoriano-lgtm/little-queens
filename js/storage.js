@@ -20,6 +20,9 @@ const DEFAULT = {
   memoryWins: 0,
   triviaRounds: 0,
   bestFlagStreak: 0,
+  flagLevels: {},
+  flagTimer: true,
+  seenHome: false,
 };
 
 export function loadProgress() {
@@ -34,6 +37,7 @@ export function loadProgress() {
       puzzles: { ...(data.puzzles || {}) },
       badges: { ...(data.badges || {}) },
       flagsLearned: { ...(data.flagsLearned || {}) },
+      flagLevels: { ...(data.flagLevels || {}) },
       savedGame: data.savedGame || null,
     };
   } catch {

@@ -436,10 +436,14 @@ button, .btn {
 .flag-img {
   width: 100%;
   height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  object-position: center;
   display: block;
   border-radius: 10px;
   box-shadow: 0 4px 10px rgba(92, 45, 74, 0.12);
   background: #fff;
+  border: 2px solid #f0d7c4;
 }
 .flag-hero {
   width: min(100%, 280px);
@@ -470,7 +474,13 @@ button, .btn {
   font-size: 1.6rem;
 }
 .memory-card strong { font-size: 1rem; line-height: 1.2; }
-.memory-card .flag-img { max-height: 72px; object-fit: contain; }
+.memory-card .flag-img {
+  width: auto;
+  max-width: 100%;
+  height: 72px;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+}
 .flag-grid { grid-template-columns: repeat(3, 1fr); }
 .flag-card {
   background: #fff;
@@ -501,6 +511,59 @@ button, .btn {
   text-align: center;
   color: var(--ink-soft);
   font-size: 0.9rem;
+}
+
+.queen-mascot {
+  width: 100%;
+  height: auto;
+  transform-origin: 50% 80%;
+}
+.queen-idle { animation: queen-bob 2.8s ease-in-out infinite; }
+.queen-wave { animation: queen-wave 1.1s ease-in-out 2; }
+.queen-bounce { animation: queen-bounce 0.7s ease; }
+.queen-swap { animation: queen-fade 0.35s ease; }
+@keyframes queen-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes queen-wave {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-6deg); }
+  60% { transform: rotate(5deg); }
+}
+@keyframes queen-bounce {
+  0% { transform: translateY(8px) scale(0.96); }
+  60% { transform: translateY(-8px) scale(1.03); }
+  100% { transform: translateY(0) scale(1); }
+}
+@keyframes queen-fade {
+  from { opacity: 0.35; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+.timer-wrap {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0;
+}
+.timer-wrap img { width: 64px; }
+.timer-bar {
+  height: 14px;
+  background: #f3dce4;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.timer-bar span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #e0b14a;
+  transform-origin: left center;
+}
+.timer-bar.soon span { background: #e8899e; }
+@media (prefers-reduced-motion: reduce) {
+  .queen-idle, .queen-wave, .queen-bounce, .queen-swap { animation: none; }
 }
 
 .hidden { display: none !important; }

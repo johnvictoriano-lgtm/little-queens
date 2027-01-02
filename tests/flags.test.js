@@ -10,6 +10,12 @@ import {
   markFlagLearned,
   learnedCount,
   continentLearned,
+  LEVELS,
+  choiceCount,
+  timerSeconds,
+  timerExpired,
+  timerProgress,
+  poolForLevel,
 } from "../js/flags-game.js";
 import { badgeEarned, BADGES } from "../js/quests.js";
 import { existsSync } from "node:fs";
@@ -92,5 +98,37 @@ describe("flag badges", () => {
       assert.equal(badgeEarned(BADGES.find((badge) => badge.id === id), progress), true);
     }
     assert.equal(badgeEarned(BADGES.find((badge) => badge.id === "flags25"), progress), false);
+  });
+
+  it("awards a badge for each finished flag level", () => {
+    const progress = { flagLevels: { easy: true, queen: true } };
+    assert.equal(badgeEarned(BADGES.find((badge) => badge.id === "flagEasy"), progress), true);
+    assert.equal(badgeEarned(BADGES.find((badge) => badge.id === "flagQueen"), progress), true);
+    assert.equal(badgeEarned(BADGES.find((badge) => badge.id === "flagHard"), progress), false);
+  });
+});
+
+describe("flag difficulty and timer", () => {
+  it("changes choices, timer, and memory size by level", () => {
+    assert.equal(choiceCount("easy"), 3);
+    assert.equal(choiceCount("hard"), 4);
+    assert.ok(timerSeconds("easy") > timerSeconds("queen"));
+    assert.equal(timerSeconds("easy", false), 0);
+    assert.equal(LEVELS.easy.pairs, 4);
+    assert.ok(LEVELS.hard.pairs > LEVELS.easy.pairs);
+    assert.ok(poolForLevel("easy").length < poolForLevel("queen").length);
+  });
+
+  it("builds hard quizzes with four choices", () => {
+    const round = makeQuizRound({ level: "hard", random: () => 0.25 });
+    assert.equal(round.choices.length, 4);
+  });
+
+  it("expires only after the level time", () => {
+    const start = 1_000_000;
+    assert.equal(timerExpired(start, 20, start + 19_000), false);
+    assert.equal(timerExpired(start, 20, start + 20_000), true);
+    assert.equal(timerExpired(start, 0, start + 60_000), false);
+    assert.ok(timerProgress(start, 10, start + 5_000) < 0.6);
   });
 });
