@@ -41,6 +41,18 @@ import {
   flagChoiceIsCorrect,
   flagFeedbackMessage,
 } from "./flags-game.js";
+import {
+  STRATEGY_LESSONS,
+  coachTipForGame,
+  reviewPlayerMove,
+  moveRecord,
+  openingChecklist,
+  materialScore,
+  selectReviewMoments,
+  lessonById,
+  lessonGoalMet,
+  PIECE_POINTS,
+} from "./coach.js";
 
 const CHEERS = ["Nice!", "You did it!", "Sparkly move!", "Great job!", "Yes!"];
 const RETRY = ["Try a star square.", "Almost! Try again.", "You can do it.", "Look for a safe square."];
@@ -81,6 +93,15 @@ const ui = {
   queenMood: "idle",
   flagPick: null,
   timerHandle: null,
+  coachTip: null,
+  coachWait: false,
+  coachHistory: [],
+  coachMoments: [],
+  coachStars: {},
+  hintArmed: false,
+  strategyId: null,
+  reviewMoments: [],
+  reviewIndex: 0,
 };
 
 function cheer() {
@@ -202,8 +223,75 @@ function startPuzzle(id) {
   render();
 }
 
+function coachActive() {
+  return ui.screen === "game" && ui.mode === "cpu" && progress.coachMode !== false;
+}
+
+function resetCoach() {
+  ui.coachTip = null;
+  ui.coachWait = false;
+  ui.coachHistory = [];
+  ui.coachMoments = [];
+  ui.coachStars = {};
+  ui.hintArmed = false;
+  ui.reviewMoments = [];
+  ui.reviewIndex = 0;
+}
+
+function refreshCoachTip() {
+  if (!coachActive() || ui.game.turn !== ui.playerColor || ui.coachWait) {
+    ui.coachTip = null;
+    return;
+  }
+  ui.coachTip = coachTipForGame(ui.game, ui.playerColor, ui.coachHistory);
+}
+
+function awardCoachStar(key) {
+  if (ui.coachStars[key]) return;
+  ui.coachStars[key] = true;
+  progress.stars += 1;
+  persist();
+  sounds.star();
+}
+
+function noteCoachProgress(before, move, review) {
+  const record = moveRecord(before, move);
+  ui.coachHistory.push(record);
+  if (review.fork) {
+    progress.forks = (progress.forks || 0) + 1;
+    awardCoachStar("fork");
+  }
+  if (review.castle && ui.coachHistory.filter((item) => item.color === ui.playerColor).length <= 10) {
+    progress.castledEarly = (progress.castledEarly || 0) + 1;
+    awardCoachStar("castle");
+  }
+  if (review.material) {
+    progress.materialWins = (progress.materialWins || 0) + 1;
+    awardCoachStar("material");
+  }
+  if (ui.hintArmed && ui.hint && ui.hint.from === move.from && ui.hint.to === move.to) {
+    progress.hintFound = (progress.hintFound || 0) + 1;
+  }
+  ui.hintArmed = false;
+  const opening = openingChecklist(ui.game, ui.playerColor, ui.coachHistory);
+  if (opening.moveCount <= 10) {
+    if (opening.center) awardCoachStar("center");
+    if (opening.knights) awardCoachStar("knights");
+    if (opening.bishops) awardCoachStar("bishops");
+  }
+  const fen = toFen(before);
+  if (review.kind === "blunder" || review.kind === "great") {
+    ui.coachMoments.push({ kind: review.kind, text: review.text, fen, move });
+  }
+  if (review.missed) ui.coachMoments.push({ kind: "missed", text: review.text, fen, move });
+  persist();
+  celebrateNewBadges();
+}
+
 function startGame(mode, level = "easy") {
   stopComputer();
+  resetCoach();
+  ui.strategyId = null;
   ui.mode = mode;
   ui.level = level;
   ui.playerColor = "w";
@@ -226,6 +314,8 @@ function startGame(mode, level = "easy") {
   progress.games += 1;
   clearSavedGame();
   persist();
+  refreshCoachTip();
+  if (ui.coachTip) ui.message = ui.coachTip.text;
   render();
   if (mode === "cpu" && ui.game.turn !== ui.playerColor) queueComputer();
 }
@@ -252,6 +342,7 @@ function resumeGame() {
   ui.celebration = null;
   resetBoardInteraction();
   ui.screen = "game";
+  resetCoach();
   const status = gameStatus(ui.game);
   if (status.over) {
     finishGame(status);
@@ -263,7 +354,8 @@ function resumeGame() {
     queueComputer();
     return;
   }
-  ui.message = ui.mode === "hotseat" ? (ui.game.turn === "w" ? "White's turn." : "Black's turn.") : "Your turn. The game is still going.";
+  refreshCoachTip();
+  ui.message = ui.coachTip ? ui.coachTip.text : (ui.mode === "hotseat" ? (ui.game.turn === "w" ? "White's turn." : "Black's turn.") : "Your turn. The game is still going.");
   render();
 }
 
@@ -436,11 +528,38 @@ function handleGameMove() {
   const status = gameStatus(ui.game);
   if (status.check) sounds.check();
   if (status.over) {
+    const before = ui.history.at(-1)?.state;
+    if (coachActive() && before && before.turn === ui.playerColor && ui.lastMove) {
+      const review = reviewPlayerMove(before, ui.lastMove, ui.playerColor, ui.coachHistory);
+      noteCoachProgress(before, ui.lastMove, review);
+      if (ui.strategyId) maybeFinishStrategy(before, ui.lastMove, ui.game);
+    }
     finishGame(status);
     return;
   }
   if (ui.mode === "cpu" && ui.game.turn !== ui.playerColor) {
-    ui.message = `${ui.level === "easy" ? ui.opponentName : "The computer"} is thinking...`;
+    const before = ui.history.at(-1)?.state;
+    if (coachActive() && before && before.turn === ui.playerColor) {
+      const review = reviewPlayerMove(before, ui.lastMove, ui.playerColor, ui.coachHistory);
+      noteCoachProgress(before, ui.lastMove, review);
+      if (ui.strategyId) maybeFinishStrategy(before, ui.lastMove, ui.game);
+      if (review.kind === "blunder") {
+        ui.coachWait = true;
+        ui.queenMood = "encourage";
+        ui.message = review.text;
+        ui.coachTip = { kind: "blunder", text: review.text, squares: review.squares || [], from: review.move?.from, to: review.move?.to };
+        saveUnfinishedGame();
+        render();
+        return;
+      }
+      if (review.kind === "great" || review.kind === "good") {
+        ui.queenMood = "cheer";
+        ui.message = review.text;
+      }
+    }
+    if (!(coachActive() && ui.message && ui.queenMood === "cheer")) {
+      ui.message = `${ui.level === "easy" || coachActive() ? ui.opponentName : "The computer"} is thinking...`;
+    }
     saveUnfinishedGame();
     render();
     queueComputer();
@@ -448,9 +567,48 @@ function handleGameMove() {
   }
   if (status.check) ui.message = "Check! The king is in danger.";
   else if (ui.mode === "hotseat") ui.message = ui.game.turn === "w" ? "White's turn." : "Black's turn.";
-  else ui.message = "Your turn.";
+  else {
+    refreshCoachTip();
+    ui.queenMood = ui.coachTip ? "think" : "idle";
+    ui.message = ui.coachTip ? ui.coachTip.text : "Your turn.";
+  }
   saveUnfinishedGame();
   render();
+}
+
+function takeBackCoachMove() {
+  if (!ui.coachWait || !ui.history.length) return;
+  const prev = ui.history.pop();
+  ui.game = prev.state;
+  ui.lastMove = prev.lastMove;
+  if (ui.coachHistory.length) ui.coachHistory.pop();
+  ui.coachWait = false;
+  resetBoardInteraction();
+  refreshCoachTip();
+  ui.message = "Move taken back. Your turn.";
+  if (ui.coachTip) ui.message = ui.coachTip.text;
+  saveUnfinishedGame();
+  render();
+}
+
+function keepCoachMove() {
+  if (!ui.coachWait) return;
+  ui.coachWait = false;
+  ui.coachTip = null;
+  ui.message = `${ui.opponentName} is thinking...`;
+  render();
+  queueComputer();
+}
+
+function maybeFinishStrategy(before, move, after) {
+  const lesson = lessonById(ui.strategyId);
+  if (!lesson || progress.strategyLessons?.[lesson.id]) return;
+  if (!lessonGoalMet(lesson, before, move, after)) return;
+  progress.strategyLessons = { ...(progress.strategyLessons || {}), [lesson.id]: true };
+  progress.stars += 2;
+  persist();
+  celebrateNewBadges();
+  sounds.win();
 }
 
 function finishGame(status) {
@@ -482,12 +640,25 @@ function finishGame(status) {
     title = "Draw";
     text = "Nobody wins this one. Nice playing.";
   }
+  if (coachActive() || ui.coachMoments.length) {
+    progress.coachGames = (progress.coachGames || 0) + 1;
+  }
   clearSavedGame();
   persist();
   celebrateNewBadges();
   if (status.result === "checkmate") sounds.checkmate();
   else sounds.win();
   ui.message = title;
+  ui.reviewMoments = coachActive() || ui.coachMoments.length ? selectReviewMoments(ui.coachMoments) : [];
+  ui.reviewIndex = 0;
+  if (ui.reviewMoments.length) {
+    ui.overlay = null;
+    ui.screen = "review";
+    ui.reviewTitle = title;
+    ui.reviewText = text;
+    render();
+    return;
+  }
   ui.overlay = { title, text, action: "again", label: "Play Again" };
   render();
 }
@@ -499,7 +670,7 @@ function queueComputer() {
     ui.cpuTimer = null;
     let move = null;
     try {
-      move = chooseMove(ui.game, ui.level);
+      move = chooseMove(ui.game, coachActive() ? "easy" : ui.level);
     } catch {
       move = null;
     }
@@ -537,8 +708,13 @@ function undo() {
     ui.collected = prev.collected ?? ui.collected;
   }
   resetBoardInteraction();
+  ui.coachWait = false;
   ui.message = ui.screen === "game" ? "Move taken back. Your turn." : "Move taken back.";
-  if (ui.screen === "game") saveUnfinishedGame();
+  if (ui.screen === "game") {
+    refreshCoachTip();
+    if (ui.coachTip) ui.message = ui.coachTip.text;
+    saveUnfinishedGame();
+  }
   render();
 }
 
@@ -550,9 +726,11 @@ function showHint() {
     const step = currentStep();
     const moves = legalMoves(ui.game);
     move = moves.find((m) => ui.starsLeft.includes(m.to) || (step.mode && goalAchieved(ui.game, m, step.mode)));
-  } else move = hintMove(ui.game);
+  } else if (coachActive() && ui.coachTip?.move) move = ui.coachTip.move;
+  else move = hintMove(ui.game);
   if (!move) return;
   ui.hint = move;
+  ui.hintArmed = coachActive();
   ui.selected = move.from;
   ui.legal = legalMovesFrom(ui.game, move.from);
   ui.message = "Try the glowing squares.";
@@ -578,10 +756,11 @@ function boardHtml() {
       const check = king && king.name === name;
       const legal = ui.legal.find((m) => m.to === name);
       const hint = ui.hint && (ui.hint.from === name || ui.hint.to === name);
+      const coachMark = ui.coachTip?.squares?.includes(name);
       const star = ui.starsLeft.includes(name);
       const showFile = ui.flipped ? rank === 7 : rank === 0;
       const showRank = ui.flipped ? file === 7 : file === 0;
-      return `<button class="sq ${dark ? "dark" : "light"} ${selected ? "selected" : ""} ${last ? "last" : ""} ${check ? "check" : ""} ${hint ? "selected" : ""}" data-square="${name}" aria-label="${name}${piece ? " " + PIECE_NAMES[piece.type] : ""}">
+      return `<button class="sq ${dark ? "dark" : "light"} ${selected ? "selected" : ""} ${last ? "last" : ""} ${check ? "check" : ""} ${hint ? "selected" : ""} ${coachMark ? "coach-mark" : ""}" data-square="${name}" aria-label="${name}${piece ? " " + PIECE_NAMES[piece.type] : ""}">
         ${showRank ? `<span class="coords coord-rank">${rank + 1}</span>` : ""}
         ${showFile ? `<span class="coords coord-file">${name[0]}</span>` : ""}
         ${piece ? pieceSvg(piece.type, piece.color) : ""}
@@ -590,7 +769,48 @@ function boardHtml() {
         ${legal && piece ? `<span class="capture-ring"></span>` : ""}
       </button>`;
     })
-    .join("")}</div></div>`;
+    .join("")}</div>${coachArrowHtml()}</div>`;
+}
+
+function squarePoint(name) {
+  const file = name.charCodeAt(0) - 97;
+  const rank = Number(name[1]) - 1;
+  const col = ui.flipped ? 7 - file : file;
+  const row = ui.flipped ? rank : 7 - rank;
+  return { x: col + 0.5, y: row + 0.5 };
+}
+
+function coachArrowHtml() {
+  const tip = ui.coachTip;
+  if (!tip?.from || !tip?.to || tip.from === tip.to) return "";
+  const from = squarePoint(tip.from);
+  const to = squarePoint(tip.to);
+  return `<svg class="coach-arrow" viewBox="0 0 8 8" aria-hidden="true"><defs><marker id="coach-head" markerWidth="4" markerHeight="4" refX="3" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 Z" fill="#c76b8a"></path></marker></defs><line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="#c76b8a" stroke-width="0.18" marker-end="url(#coach-head)"></line></svg>`;
+}
+
+function coachPanelHtml() {
+  if (ui.mode !== "cpu") return "";
+  const score = materialScore(ui.game, ui.playerColor);
+  const total = Math.max(1, score.mine + score.theirs);
+  const pct = Math.round((score.mine / total) * 100);
+  const opening = openingChecklist(ui.game, ui.playerColor, ui.coachHistory);
+  const items = [
+    ["center", "Center pawn", opening.center],
+    ["knights", "Knights out", opening.knights],
+    ["bishops", "Bishop out", opening.bishops],
+    ["castle", "Castle early", opening.castle],
+    ["queen", "Queen stays home", opening.queenSafe],
+    ["once", "Each piece once", opening.onceEach],
+  ];
+  return `<div class="coach-panel">
+    <div class="coach-toggle-row">
+      <button class="btn secondary" data-coach-toggle>${progress.coachMode === false ? "Coach off" : "Coach on"}</button>
+      ${ui.coachWait ? `<button class="btn gold" data-coach-back>Try a different move</button><button class="btn secondary" data-coach-keep>Keep going</button>` : `<button class="btn gold" data-coach-hint>Show me a hint</button>`}
+    </div>
+    <div class="material-bar" aria-label="Material score"><span style="width:${pct}%"></span></div>
+    <p class="lead">You ${score.mine} · Them ${score.theirs}. Pawn ${PIECE_POINTS.p}, knight or bishop ${PIECE_POINTS.n}, rook ${PIECE_POINTS.r}, queen ${PIECE_POINTS.q}.</p>
+    ${opening.moveCount <= 10 ? `<ul class="opening-list">${items.map(([id, label, done]) => `<li class="${done ? "done" : ""}">${done ? "⭐" : "☆"} ${label}</li>`).join("")}</ul>` : ""}
+  </div>`;
 }
 
 function topbar() {
@@ -657,6 +877,7 @@ function homeScreen() {
     </section>
     <section class="menu">
       <button class="card-btn featured" data-start="cpu" data-level="easy"><span class="emoji">♟️</span><span><strong>1v1 vs Beginner</strong><span>Play a full game with Pip.</span></span></button>
+      <button class="card-btn" data-go="strategy"><span class="emoji">🧠</span><span><strong>Strategy</strong><span>Coach tips and short practice games.</span></span></button>
       ${progress.savedGame ? `<button class="card-btn" data-resume><span class="emoji">⏸️</span><span><strong>Resume game</strong><span>Keep playing where you stopped.</span></span></button>` : ""}
       <button class="card-btn" data-go="flags"><span class="emoji">🏳️</span><span><strong>World Flags</strong><span>Quiz, memory, and trivia.</span></span></button>
       <button class="card-btn" data-go="learn"><span class="emoji">📖</span><span><strong>Learn</strong><span>See how each piece moves.</span></span></button>
@@ -723,7 +944,8 @@ function playSurface(title, back) {
         ${boardHtml()}
       </div>
       <div>
-        <p class="speech">${ui.message}</p>
+        <div class="coach-speech">${coachActive() || ui.screen === "game" && ui.mode === "cpu" ? queenHtml(ui.queenMood, "queen-idle") : ""}${""}<p class="speech">${ui.message}</p></div>
+        ${ui.screen === "game" ? coachPanelHtml() : ""}
         <div class="controls" style="margin-top:12px">
           <button class="btn gold" data-hint>Hint</button>
           <button class="btn secondary" data-undo ${ui.history.length ? "" : "disabled"}>Undo</button>
@@ -1120,6 +1342,84 @@ function bindFlagControls() {
   });
 }
 
+function strategyScreen() {
+  return `${topbar()}
+    <section class="panel">
+      <h2>Strategy</h2>
+      <p class="lead">The queen coaches one idea, then you practice it in a game.</p>
+      <div class="menu" style="margin-top:12px">
+        ${STRATEGY_LESSONS.map((lesson) => {
+          const done = Boolean(progress.strategyLessons?.[lesson.id]);
+          return `<button class="choice ${done ? "" : ""}" data-strategy="${lesson.id}"><strong>${done ? "⭐ " : ""}${lesson.title}</strong><div>${lesson.idea}</div></button>`;
+        }).join("")}
+      </div>
+      <div class="controls" style="margin-top:14px"><button class="btn secondary" data-go="home">Home</button></div>
+    </section>`;
+}
+
+function startStrategyLesson(id) {
+  const lesson = lessonById(id);
+  if (!lesson) return;
+  startGame("cpu", "easy");
+  ui.strategyId = id;
+  ui.game = parseFen(lesson.fen);
+  ui.history = [];
+  ui.lastMove = null;
+  resetCoach();
+  ui.message = lesson.idea;
+  refreshCoachTip();
+  if (ui.coachTip) ui.message = `${lesson.idea} ${ui.coachTip.text}`;
+  render();
+}
+
+function miniBoardHtml(fen) {
+  const state = parseFen(fen);
+  const ranks = [7, 6, 5, 4, 3, 2, 1, 0];
+  const files = [0, 1, 2, 3, 4, 5, 6, 7];
+  let squares = "";
+  for (const rank of ranks) {
+    for (const file of files) {
+      const piece = state.board[rank][file];
+      const dark = (file + rank) % 2 === 0;
+      squares += `<div class="sq ${dark ? "dark" : "light"}">${piece ? pieceSvg(piece.type, piece.color) : ""}</div>`;
+    }
+  }
+  return `<div class="board-wrap mini-board"><div class="board">${squares}</div></div>`;
+}
+
+function reviewScreen() {
+  const moment = ui.reviewMoments[ui.reviewIndex];
+  return `${topbar()}
+    <section class="panel">
+      <h2>${ui.reviewTitle || "Game review"}</h2>
+      <div class="coach-speech">${queenHtml(moment?.kind === "great" ? "cheer" : "encourage", "queen-idle")}<p class="speech">${ui.reviewText || ""}</p></div>
+      ${moment ? `<p class="lead">Moment ${ui.reviewIndex + 1} of ${ui.reviewMoments.length}</p><p class="speech">${moment.text}</p>${miniBoardHtml(moment.fen)}` : `<p class="lead">You played a calm game.</p>`}
+      <div class="controls" style="margin-top:12px">
+        ${moment ? `<button class="btn gold" data-review-retry>Try it again</button>` : ""}
+        ${ui.reviewIndex < ui.reviewMoments.length - 1 ? `<button class="btn secondary" data-review-next>Next moment</button>` : ""}
+        <button class="btn" data-again>Play Again</button>
+        <button class="btn secondary" data-go="home">Home</button>
+      </div>
+    </section>`;
+}
+
+function retryReviewMoment() {
+  const moment = ui.reviewMoments[ui.reviewIndex];
+  if (!moment) return;
+  stopComputer();
+  resetCoach();
+  ui.game = parseFen(moment.fen);
+  ui.history = [];
+  ui.lastMove = null;
+  ui.overlay = null;
+  ui.screen = "game";
+  ui.mode = "cpu";
+  ui.playerColor = ui.game.turn;
+  refreshCoachTip();
+  ui.message = "Try this moment again.";
+  render();
+}
+
 function render() {
   let html = "";
   if (ui.screen === "home") html = homeScreen();
@@ -1135,6 +1435,8 @@ function render() {
   else if (ui.screen === "flag-level") html = flagLevelScreen();
   else if (ui.screen === "flag-collection") html = flagCollectionScreen();
   else if (ui.screen === "flag-play") html = flagPlayScreen();
+  else if (ui.screen === "strategy") html = strategyScreen();
+  else if (ui.screen === "review") html = reviewScreen();
   app.innerHTML = html + overlayHtml();
   bind();
   if (ui.screen === "flag-play" && ui.flag?.question && !ui.flag.feedback && ui.flag.timerStarted) {
@@ -1167,6 +1469,23 @@ function bind() {
     el.addEventListener("click", () => onSquareTap(el.getAttribute("data-square")));
   });
   app.querySelector("[data-hint]")?.addEventListener("click", showHint);
+  app.querySelector("[data-coach-hint]")?.addEventListener("click", showHint);
+  app.querySelector("[data-coach-back]")?.addEventListener("click", takeBackCoachMove);
+  app.querySelector("[data-coach-keep]")?.addEventListener("click", keepCoachMove);
+  app.querySelector("[data-coach-toggle]")?.addEventListener("click", () => {
+    progress.coachMode = progress.coachMode === false;
+    persist();
+    refreshCoachTip();
+    render();
+  });
+  app.querySelectorAll("[data-strategy]").forEach((el) => {
+    el.addEventListener("click", () => startStrategyLesson(el.getAttribute("data-strategy")));
+  });
+  app.querySelector("[data-review-next]")?.addEventListener("click", () => {
+    ui.reviewIndex = Math.min(ui.reviewMoments.length - 1, ui.reviewIndex + 1);
+    render();
+  });
+  app.querySelector("[data-review-retry]")?.addEventListener("click", retryReviewMoment);
   app.querySelector("[data-undo]")?.addEventListener("click", undo);
   app.querySelector("[data-sound]")?.addEventListener("click", () => {
     unlockAudio();

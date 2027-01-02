@@ -23,6 +23,13 @@ const DEFAULT = {
   flagLevels: {},
   flagTimer: true,
   seenHome: false,
+  coachMode: true,
+  forks: 0,
+  castledEarly: 0,
+  materialWins: 0,
+  hintFound: 0,
+  coachGames: 0,
+  strategyLessons: {},
 };
 
 export function loadProgress() {
@@ -38,6 +45,7 @@ export function loadProgress() {
       badges: { ...(data.badges || {}) },
       flagsLearned: { ...(data.flagsLearned || {}) },
       flagLevels: { ...(data.flagLevels || {}) },
+      strategyLessons: { ...(data.strategyLessons || {}) },
       savedGame: data.savedGame || null,
     };
   } catch {

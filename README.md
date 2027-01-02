@@ -14,6 +14,7 @@ Open the site, then choose:
 - **Play** — also includes clever and brave computer levels, plus two-player pass-and-play on one device.
 - **Quests and badges** — kid-friendly goals with visible progress, and a badge collection that shows how to earn each badge.
 - **World Flags** — quizzes, memory match, and trivia for flags of 195 countries, with Easy, Medium, Hard, and Queen levels, an optional answer timer, and a collection of flags learned.
+- **Coach Mode and Strategy** — during games against the computer, the queen gives one short tip, opening stars, piece values, and a review of key moments. Strategy lessons practice protecting pieces, free pieces, forks, pins, skewers, and checkmate patterns. Coach Mode can be turned off.
 
 Tap a piece to see its legal moves. **Hint** and **Undo** are on every board. Sound effects and background music can be turned on or off separately. Stars, quests, badges, and flag progress are saved only on the device.
 
