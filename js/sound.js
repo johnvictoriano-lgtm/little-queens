@@ -58,13 +58,19 @@ function tone(freq, duration, type = "sine", gain = 0.05, delay = 0) {
   osc.stop(t + duration + 0.02);
 }
 
-const MENU_MELODY = [523, 659, 784, 659, 587, 740, 880, 740, 523, 587, 659, 784];
-const GAME_MELODY = [392, 494, 587, 784, 740, 587, 494, 440, 523, 659, 784, 988];
-const MENU_BASS = [131, 165, 196, 165];
-const GAME_BASS = [98, 123, 147, 123];
+const MENU_MELODY = [523, 659, 784, 880, 784, 659, 587, 740, 880, 988, 880, 740];
+const GAME_MELODY = [392, 523, 659, 784, 880, 784, 659, 523, 587, 740, 880, 1046];
+const MENU_BASS = [131, 165, 196, 165, 147, 175, 196, 220];
+const GAME_BASS = [98, 123, 147, 165, 175, 147, 123, 110];
 
 export function setMusicMood(mood) {
-  musicMood = mood === "game" ? "game" : "menu";
+  const next = mood === "game" ? "game" : "menu";
+  if (next === musicMood) return;
+  musicMood = next;
+  if (musicTimer) {
+    stopMusic();
+    startMusic();
+  }
 }
 
 function playToneAt(freq, duration, type, gain, when) {
@@ -91,15 +97,18 @@ function playMusicNote() {
   const bass = musicMood === "game" ? GAME_BASS : MENU_BASS;
   const freq = melody[musicStep % melody.length];
   const t = ac.currentTime;
-  playToneAt(freq, 0.28, "triangle", 0.028, t);
-  if (musicStep % 2 === 0) playToneAt(bass[Math.floor(musicStep / 2) % bass.length], 0.36, "sine", 0.02, t);
+  const game = musicMood === "game";
+  playToneAt(freq, game ? 0.2 : 0.26, "triangle", game ? 0.034 : 0.028, t);
+  playToneAt(freq * 1.5, game ? 0.14 : 0.18, "sine", 0.012, t);
+  if (musicStep % 2 === 0) playToneAt(bass[Math.floor(musicStep / 2) % bass.length], 0.32, "sine", 0.022, t);
+  if (game && musicStep % 2 === 0) playToneAt(110, 0.07, "sine", 0.028, t);
   musicStep += 1;
 }
 
 export function startMusic() {
   if (!musicOn || musicTimer) return;
   playMusicNote();
-  musicTimer = setInterval(playMusicNote, musicMood === "game" ? 280 : 340);
+  musicTimer = setInterval(playMusicNote, musicMood === "game" ? 220 : 300);
 }
 
 export function stopMusic() {

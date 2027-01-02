@@ -646,9 +646,9 @@ function overlayHtml() {
 function homeScreen() {
   return `${topbar()}
     <section class="hero">
-      ${queenHtml("idle", progress.seenHome ? "queen-wave queen-bounce" : "queen-idle")}
+      ${queenHtml("idle", progress.seenHome ? "queen-welcome" : "queen-idle")}
       <div>
-        <h2>${progress.seenHome ? "Welcome back!" : "Hello, friend!"}</h2>
+        <h2>${progress.seenHome ? "Welcome back, Little Queen!" : "Hello, friend!"}</h2>
         <p>${progress.seenHome ? "I missed you. Ready to play?" : "Learn the pieces, solve tiny puzzles, and play a friendly game."}</p>
         <div class="star-pill">⭐ ${progress.stars} stars</div>
       </div>
@@ -787,7 +787,15 @@ function queenSrc(mood = ui.queenMood) {
 }
 
 function queenHtml(mood = ui.queenMood, motion = "queen-idle") {
-  return `<img class="queen-mascot ${motion} queen-swap" src="${queenSrc(mood)}" alt="Little Queen" />`;
+  return `<span class="queen-motion ${motion}"><img class="queen-mascot queen-swap" src="${queenSrc(mood)}" alt="Little Queen" /></span>`;
+}
+
+function correctFlagLabel(question) {
+  if (!question) return "";
+  if (question.kind === "continent" || question.kind === "capital" || question.kind === "look") {
+    return question.choices.find((choice) => choice.correct)?.label || question.answer.name;
+  }
+  return question.answer.name;
 }
 
 function stopFlagTimer() {
@@ -835,7 +843,7 @@ function timeUpFlag() {
   sounds.gentle();
   ui.queenMood = "encourage";
   const answer = flag.question.answer;
-  flag.message = `Time is up! This is ${answer.name}.`;
+  flag.message = `Time is up! The answer is ${correctFlagLabel(flag.question)}.`;
   markFlagLearned(progress, answer.code);
   persist();
   flag.question = null;
@@ -1051,7 +1059,7 @@ function flagPlayScreen() {
     return `${topbar()}
       <section class="panel">
         <h2>Memory match</h2>
-        <div class="timer-wrap">${queenHtml(ui.queenMood)}<p class="speech">${flag.message}</p></div>
+        <div class="timer-wrap">${queenHtml(ui.queenMood, ui.queenMood === "idle" ? "queen-idle" : "queen-bounce")}<p class="speech">${flag.message}</p></div>
         <div class="memory-grid">
           ${flag.deck.map((card) => {
             const show = flag.open.includes(card.id) || flag.matched.includes(card.id);
@@ -1068,7 +1076,7 @@ function flagPlayScreen() {
     <section class="panel">
       <h2>${flag.mode === "trivia" ? "Flag trivia" : flag.mode === "reverse" ? "Find the flag" : "Flag quiz"}</h2>
       <p class="speech">${flag.message}</p>
-      ${q && progress.flagTimer !== false ? `<div class="timer-wrap">${queenHtml("think")}<div class="timer-bar"><span></span></div></div>` : `<div class="timer-wrap">${queenHtml(ui.queenMood)}<span></span></div>`}
+      ${q && progress.flagTimer !== false ? `<div class="timer-wrap">${queenHtml("think")}<div class="timer-bar"><span></span></div></div>` : `<div class="timer-wrap">${queenHtml(ui.queenMood, q ? "queen-idle" : "queen-bounce")}<span></span></div>`}
       ${q && flag.mode !== "reverse" && q.kind !== "look" ? `<div class="flag-hero">${flagImg(q.answer.code, "Flag")}</div>` : ""}
       <div class="flag-choices">
         ${q ? q.choices.map((choice, index) => {
